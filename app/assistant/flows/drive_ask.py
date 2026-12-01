@@ -1,13 +1,9 @@
 from __future__ import annotations
 
-from app.assistant.flows.drive_ask_quality import (
-    drive_answer_needs_fi_rewrite,
-    summary_answer_needs_retry,
-)
+from app.assistant.flows.drive_ask_quality import summary_answer_needs_retry
 from app.assistant.prompts import (
     DRIVE_ASK_CHUNK_PROMPT,
     DRIVE_ASK_CHUNK_SUMMARY_PROMPT,
-    DRIVE_ASK_FI_REWRITE_PROMPT,
     DRIVE_ASK_NARROW_PROMPT,
     DRIVE_ASK_PROMPT,
     DRIVE_ASK_REDUCE_PROMPT,
@@ -31,8 +27,8 @@ from app.runtime.status_copy import THINKING_DETAIL, THINKING_TITLE
 
 _EMPTY_LLM_RESPONSE = "Local LLM returned an empty response."
 _NONE_MARKERS = frozenset({"NONE", "none", "None"})
-_SUMMARY_TRUNCATION_NOTE_FI = (
-    "Huom: Vastauksen tulee mainita, että tiedosto on vain osittain käytettävissä."
+_SUMMARY_TRUNCATION_NOTE = (
+    "Note: the answer must state that only partial file content was available."
 )
 
 
@@ -94,7 +90,7 @@ def _completion_options(kind: DriveQuestionKind) -> tuple[int | None, float | No
 
 def _user_message_suffix(*, truncated: bool, kind: DriveQuestionKind) -> str:
     if truncated and kind == "summary":
-        return f"\n\n{_SUMMARY_TRUNCATION_NOTE_FI}"
+        return f"\n\n{_SUMMARY_TRUNCATION_NOTE}"
     return ""
 
 
@@ -113,8 +109,8 @@ def _post_process_answer(
             {
                 "role": "user",
                 "content": (
-                    "Laajenna vastaus: anna vähintään 2–4 kokonaista lausetta suomeksi. "
-                    "Käsittele tarkoitusta, rakennetta ja keskeisiä asioita."
+                    "Expand the answer: provide at least 2–4 full sentences in the "
+                    "same language as the question. Cover purpose, structure, and key points."
                 ),
             }
         )
@@ -126,20 +122,6 @@ def _post_process_answer(
             temperature=temperature if temperature is not None else 0.3,
         )
 
-    if drive_answer_needs_fi_rewrite(question, result):
-        rewrite_user = (
-            f"Question: {question}\n\n"
-            f"Draft answer to fix:\n{result}\n\n"
-            "Korjaa vain suomen kielioppi ja muotoilu. Säilytä samat faktat ja luvut."
-        )
-        result = _complete_or_raise(
-            client,
-            [
-                {"role": "system", "content": DRIVE_ASK_FI_REWRITE_PROMPT},
-                {"role": "user", "content": rewrite_user},
-            ],
-            temperature=0.2,
-        )
     return result
 
 

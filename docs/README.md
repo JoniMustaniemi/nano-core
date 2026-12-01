@@ -190,8 +190,8 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 - **Also:** `POST /api/drive/ask` with `{"file_url": "...", "question": "..."}` — one-shot live read (no cache).
 - **Legacy:** `POST /api/chat` with `mode: "agent"` and message `{drive_url_or_file_id}\n\n{user_question}` is short-circuited to the same pipeline (no agent planner).
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
-- **Answers** from `POST /api/drive/ask` are always **Finnish** (LLM prompt policy).
-- **Localization:** API `detail` strings and non-LLM fallbacks follow `GOOGLE_DRIVE_LOCALE` (`fi` default, `en` for debugging). Legacy chat Drive short-circuit uses the same copy for `content`. No request `locale` field; set env on the Pi. nano-ui should show server `detail` as-is when Finnish.
+- **Answers** from `POST /api/drive/ask` follow the **language of the user's question** (LLM prompt policy).
+- **Localization:** API `detail` strings and non-LLM fallbacks follow `GOOGLE_DRIVE_LOCALE` (`fi` default, `en` for English). Legacy chat Drive short-circuit uses the same copy for error paths. No request `locale` field; set env on the Pi.
 - Content size is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000).
 - Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Tune with:
 
@@ -205,7 +205,7 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
 
-Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and optional retry/Finnish rewrite. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature and grammar-focused prompts. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
+Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and an optional length retry for overview questions. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
 
 Legacy `POST /api/chat` Drive short-circuit returns **200** with the same LLM failure text in `content` instead of HTTP 503.
 

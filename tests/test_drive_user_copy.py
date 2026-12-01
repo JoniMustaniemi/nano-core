@@ -21,6 +21,6 @@ def test_default_locale_finnish_strings() -> None:
 def test_english_locale_for_api_copy(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOOGLE_DRIVE_LOCALE", "en")
     get_settings.cache_clear()
-    # LLM answers stay Finnish via prompts; only static copy follows locale.
+    # LLM answers follow the question language; only static API copy follows locale.
     assert "No Drive file cached" in drive_user_text("no_cache")
     assert "language model" in drive_user_text("llm_failure").lower()

@@ -54,7 +54,7 @@ def test_summary_retry_on_short_first_response(monkeypatch: pytest.MonkeyPatch) 
 
     def side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
         if any(
-            "Laajenna vastaus" in m.get("content", "") for m in messages if m.get("role") == "user"
+            "Expand the answer" in m.get("content", "") for m in messages if m.get("role") == "user"
         ):
             return expanded
         return "Lyhyt."
