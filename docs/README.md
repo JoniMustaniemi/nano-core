@@ -202,6 +202,10 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_ASK_CHUNK_OVERLAP` | `200` | Overlap between chunks |
 | `GOOGLE_DRIVE_ASK_MAX_CHUNKS` | `12` | Cap map steps |
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
+| `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
+| `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
+
+Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and optional retry/Finnish rewrite. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature and grammar-focused prompts. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
 
 Legacy `POST /api/chat` Drive short-circuit returns **200** with the same LLM failure text in `content` instead of HTTP 503.
 

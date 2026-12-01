@@ -55,7 +55,7 @@ def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
         name="Big",
         content=content,
         truncated=False,
-        question="Summarize?",
+        question="Explain segment three.",
     )
     assert answer == "Merged final answer"
     assert client.complete.call_count >= 2

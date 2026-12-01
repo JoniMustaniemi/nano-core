@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     google_drive_ask_max_chunks: int = Field(default=12, ge=1)
     google_drive_ask_single_shot_chars: int = Field(default=6000, ge=500)
     google_drive_locale: Literal["fi", "en"] = "fi"
+    google_drive_ask_summary_max_tokens: int = Field(default=768, ge=256)
+    google_drive_ask_factual_temperature: float = Field(default=0.25, ge=0.0, le=1.0)
     api_key: str = ""
     cors_allowed_origins: list[str] = Field(default_factory=list)
     auto_update_on_start: bool = False

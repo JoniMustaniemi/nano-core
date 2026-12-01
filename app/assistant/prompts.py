@@ -241,15 +241,43 @@ ALIGNMENT_CHECK_SYSTEM_PROMPT = _ALIGNMENT
 
 POLISH_SYSTEM_PROMPT = _section(_PERSONALITY, _FIRST_PERSON, _POLISH)
 
+_DRIVE_ASK_FI_GRAMMAR = _section(
+    "Write natural, grammatical Finnish (suomi). Avoid English word order.",
+    "After a number, use partitive singular (e.g. 34 työpaikkaa, 5 kohdetta).",
+    "Prefer clear patterns such as: Listalla on N työpaikkaa.",
+    "Do not invent words or corrupt case endings.",
+)
+
 _DRIVE_ASK = _section(
     "You answer questions about a Google Drive file using only the file text provided in the user message.",
     "Always answer in Finnish (suomi).",
     "If the file content was truncated, say your answer is based on partial content.",
     "Do not invent facts beyond the file text.",
     "Return only the answer text with no preamble.",
+    _DRIVE_ASK_FI_GRAMMAR,
 )
 
 DRIVE_ASK_PROMPT = _section(_DRIVE_ASK)
+
+_DRIVE_ASK_NARROW = _section(
+    _DRIVE_ASK,
+    "Answer with one or two short, grammatical Finnish sentences that directly answer the question.",
+)
+
+DRIVE_ASK_NARROW_PROMPT = _section(_DRIVE_ASK_NARROW)
+
+_DRIVE_ASK_SUMMARY = _section(
+    "You answer overview questions about a Google Drive file using only the file text provided.",
+    "Always answer in Finnish (suomi).",
+    "Write at least 2–4 sentences.",
+    "Cover: document purpose (tarkoitus), structure/sections (rakenne), and key points or lists (keskeiset asiat).",
+    "If the file content was truncated, state that the answer is based on partial content.",
+    "Do not invent facts beyond the file text.",
+    "Return only the answer text with no preamble.",
+    _DRIVE_ASK_FI_GRAMMAR,
+)
+
+DRIVE_ASK_SUMMARY_PROMPT = _section(_DRIVE_ASK_SUMMARY)
 
 _DRIVE_ASK_CHUNK = _section(
     "You read one excerpt from a larger file.",
@@ -257,7 +285,21 @@ _DRIVE_ASK_CHUNK = _section(
     "Always write notes in Finnish (suomi).",
     "If nothing in this excerpt helps, reply with exactly: NONE",
     "Do not invent facts beyond the excerpt.",
+    _DRIVE_ASK_FI_GRAMMAR,
 )
+
+DRIVE_ASK_CHUNK_PROMPT = _section(_DRIVE_ASK_CHUNK)
+
+_DRIVE_ASK_CHUNK_SUMMARY = _section(
+    "You read one excerpt from a larger file.",
+    "Extract Finnish notes about themes, section titles, lists, and concrete details from this excerpt only.",
+    "Use full phrases, not single opaque clauses.",
+    "If nothing in this excerpt helps, reply with exactly: NONE",
+    "Do not invent facts beyond the excerpt.",
+    _DRIVE_ASK_FI_GRAMMAR,
+)
+
+DRIVE_ASK_CHUNK_SUMMARY_PROMPT = _section(_DRIVE_ASK_CHUNK_SUMMARY)
 
 _DRIVE_ASK_REDUCE = _section(
     "You answer the user's question using only the collected notes below.",
@@ -265,7 +307,29 @@ _DRIVE_ASK_REDUCE = _section(
     "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
     "Do not invent facts beyond the notes.",
     "Return only the final answer text.",
+    _DRIVE_ASK_FI_GRAMMAR,
 )
 
-DRIVE_ASK_CHUNK_PROMPT = _section(_DRIVE_ASK_CHUNK)
 DRIVE_ASK_REDUCE_PROMPT = _section(_DRIVE_ASK_REDUCE)
+
+_DRIVE_ASK_REDUCE_SUMMARY = _section(
+    "You answer the user's overview question using only the collected notes below.",
+    "Always answer in Finnish (suomi).",
+    "Write a coherent yhteenveto of at least 2–4 sentences.",
+    "Cover tarkoitus, rakenne or sections, and keskeiset asiat.",
+    "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
+    "Do not dump raw bullets; synthesize prose.",
+    "Return only the final answer text.",
+    _DRIVE_ASK_FI_GRAMMAR,
+)
+
+DRIVE_ASK_REDUCE_SUMMARY_PROMPT = _section(_DRIVE_ASK_REDUCE_SUMMARY)
+
+_DRIVE_ASK_FI_REWRITE = _section(
+    "You fix Finnish grammar in an assistant answer about a Google Drive file.",
+    "Keep the same facts and numbers; do not add new information.",
+    "Return only the corrected Finnish answer text with no preamble.",
+    _DRIVE_ASK_FI_GRAMMAR,
+)
+
+DRIVE_ASK_FI_REWRITE_PROMPT = _section(_DRIVE_ASK_FI_REWRITE)
