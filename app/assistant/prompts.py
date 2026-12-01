@@ -240,3 +240,13 @@ GUARD_REWRITE_SYSTEM_PROMPT = _section(
 ALIGNMENT_CHECK_SYSTEM_PROMPT = _ALIGNMENT
 
 POLISH_SYSTEM_PROMPT = _section(_PERSONALITY, _FIRST_PERSON, _POLISH)
+
+_DRIVE_ASK = _section(
+    "You answer questions about a Google Drive file using only the file text provided in the user message.",
+    "Answer in the same language as the user's question.",
+    "If the file content was truncated, say your answer is based on partial content.",
+    "Do not invent facts beyond the file text.",
+    "Return only the answer text with no preamble.",
+)
+
+DRIVE_ASK_PROMPT = _section(_DRIVE_ASK)

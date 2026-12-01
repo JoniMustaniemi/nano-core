@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.integrations.google_drive import (
+    GoogleDriveAccessError,
+    GoogleDriveAuthenticationError,
+    GoogleDriveNotFoundError,
+)
+from app.main import app
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(app)
+
+
+@pytest.fixture
+def mock_drive_ask(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    flow = MagicMock()
+    flow.answer.return_value = "Summary from file."
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr("app.api.chat._drive_ask_flow", flow)
+    return flow
+
+
+def test_post_drive_ask_success(
+    client: TestClient,
+    mock_drive_ask: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.api.drive.parse_drive_file_id",
+        lambda _url: "abc123XYZ",
+    )
+
+    response = client.post(
+        "/api/drive/ask",
+        json={
+            "file_url": "https://drive.google.com/file/d/abc123XYZ/view",
+            "question": "What is this about?",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["content"] == "Summary from file."
+    assert payload["speak"] is False
+    mock_drive_ask.answer.assert_called_once_with(
+        file_id="abc123XYZ",
+        question="What is this about?",
+    )
+
+
+def test_post_drive_ask_invalid_search_url(client: TestClient) -> None:
+    response = client.post(
+        "/api/drive/ask",
+        json={
+            "file_url": "https://drive.google.com/drive/search?q=test",
+            "question": "What is here?",
+        },
+    )
+    assert response.status_code == 400
+    assert "file" in response.json()["detail"].lower()
+
+
+def test_post_drive_ask_auth_error(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = MagicMock()
+    flow.answer.side_effect = GoogleDriveAuthenticationError("token.json is missing.")
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr(
+        "app.api.drive.parse_drive_file_id",
+        lambda _url: "abc1234567890",
+    )
+
+    response = client.post(
+        "/api/drive/ask",
+        json={
+            "file_url": "https://drive.google.com/file/d/abc1234567890/view",
+            "question": "Summarize",
+        },
+    )
+    assert response.status_code == 503
+    assert "token.json" in response.json()["detail"]
+
+
+def test_post_drive_ask_not_found(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = MagicMock()
+    flow.answer.side_effect = GoogleDriveNotFoundError("File not found.")
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr(
+        "app.api.drive.parse_drive_file_id",
+        lambda _url: "missingfile1",
+    )
+
+    response = client.post(
+        "/api/drive/ask",
+        json={
+            "file_url": "https://drive.google.com/file/d/missingfile1/view",
+            "question": "Summarize",
+        },
+    )
+    assert response.status_code == 404
+
+
+def test_post_drive_ask_forbidden(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = MagicMock()
+    flow.answer.side_effect = GoogleDriveAccessError("Access denied.")
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr(
+        "app.api.drive.parse_drive_file_id",
+        lambda _url: "abc1234567890",
+    )
+
+    response = client.post(
+        "/api/drive/ask",
+        json={
+            "file_url": "https://drive.google.com/file/d/abc1234567890/view",
+            "question": "Summarize",
+        },
+    )
+    assert response.status_code == 403
+
+
+def test_post_chat_drive_ask_short_circuit(
+    client: TestClient,
+    mock_drive_ask: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    respond = MagicMock()
+    monkeypatch.setattr(
+        "app.assistant.service.AssistantService.respond",
+        respond,
+    )
+
+    message = "https://drive.google.com/file/d/abc123XYZ/view\n\nMitä tässä sanotaan?"
+    response = client.post("/api/chat", json={"message": message, "mode": "agent"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["content"] == "Summary from file."
+    assert payload["speak"] is False
+    respond.assert_not_called()
+
+
+def test_post_chat_drive_search_url_no_agent(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    respond = MagicMock()
+    monkeypatch.setattr(
+        "app.assistant.service.AssistantService.respond",
+        respond,
+    )
+
+    message = "https://drive.google.com/drive/search?q=test\n\nWhat is here?"
+    response = client.post("/api/chat", json={"message": message, "mode": "agent"})
+    assert response.status_code == 200
+    assert "file" in response.json()["content"].lower()
+    respond.assert_not_called()
+
+
+def test_post_chat_unrelated_still_uses_assistant(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.llm.schemas import ChatResponse
+
+    respond = MagicMock(return_value=ChatResponse(content="Hi.", speak=True))
+    monkeypatch.setattr(
+        "app.assistant.service.AssistantService.respond",
+        respond,
+    )
+
+    response = client.post(
+        "/api/chat",
+        json={"message": "How are you?", "mode": "agent"},
+    )
+    assert response.status_code == 200
+    respond.assert_called_once()

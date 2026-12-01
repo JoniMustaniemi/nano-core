@@ -2,9 +2,20 @@ import logging
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
+from googleapiclient.errors import HttpError
 
 from app.api.deps import get_assistant_service
+from app.assistant.flows.drive_ask import DriveAskFlow, drive_ask_user_message_for_error
 from app.assistant.service import AssistantService
+from app.integrations.google_drive import (
+    DriveAgentMessageInvalidReference,
+    DriveAgentMessageOk,
+    GoogleDriveAccessError,
+    GoogleDriveAuthenticationError,
+    GoogleDriveBinaryNotSupportedError,
+    GoogleDriveNotFoundError,
+    parse_drive_agent_message,
+)
 from app.llm.schemas import ChatRequest, ChatResponse
 from app.runtime.activity import activity
 
@@ -14,6 +25,29 @@ router = APIRouter(tags=["chat"])
 
 _CHAT_ERROR_MESSAGE = "Something went wrong while I was working on that. Please try again."
 
+_drive_ask_flow = DriveAskFlow()
+
+
+def _try_drive_agent_chat(message: str) -> ChatResponse | None:
+    parsed = parse_drive_agent_message(message)
+    if parsed is None:
+        return None
+    if isinstance(parsed, DriveAgentMessageInvalidReference):
+        return ChatResponse(content=parsed.help_message, speak=False)
+    if not isinstance(parsed, DriveAgentMessageOk):
+        return None
+    try:
+        content = _drive_ask_flow.answer(file_id=parsed.file_id, question=parsed.question)
+    except (
+        GoogleDriveAuthenticationError,
+        GoogleDriveNotFoundError,
+        GoogleDriveAccessError,
+        GoogleDriveBinaryNotSupportedError,
+        HttpError,
+    ) as exc:
+        return ChatResponse(content=drive_ask_user_message_for_error(exc), speak=False)
+    return ChatResponse(content=content, speak=False)
+
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(
@@ -22,6 +56,9 @@ def chat(
 ) -> ChatResponse | JSONResponse:
     """Handle chat input and return a response."""
     try:
+        drive_reply = _try_drive_agent_chat(request.message)
+        if drive_reply is not None:
+            return drive_reply
         return assistant.respond(request.message, mode=request.mode)
     except Exception:
         logger.exception("Chat request failed for mode=%s", request.mode)

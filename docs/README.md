@@ -136,6 +136,7 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 | `GET /api/calendar/events` | Events in a date range for one calendar |
 | `GET /api/drive/files/{file_id}` | Google Drive file metadata (read-only) |
 | `GET /api/drive/files/{file_id}/content` | Google Drive file content as text (read-only) |
+| `POST /api/drive/ask` | Answer a question about a Drive file (one LLM call, no agent planner) |
 | `POST /api/voice` | TTS request |
 | `GET /api/voice/mode` | Current Pi wake-word listening mode |
 | `PUT /api/voice/mode` | Enable/disable Pi wake-word listening |
@@ -161,6 +162,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 |-------|----------|
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
+| `POST /api/drive/ask` | JSON body: `file_url`, `question`; response: `{"content": "...", "speak": false}` |
 
 `file_id` is parsed client-side (same rules as `parse_drive_file_id` / `extract_drive_file_reference` on the server).
 
@@ -178,9 +180,10 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 
 **Ask flow**
 
-- `POST /api/chat` with `mode: "agent"` (unchanged).
-- Typical body from nano-ui: `{drive_url_or_file_id}\n\n{user_question}` (question verbatim, any language; no extra scaffolding).
-- Agent routing treats a leading Drive URL or file ID as `read_google_drive_file` intent; the planner should call that tool then answer in the user's language.
+- **Preferred:** `POST /api/drive/ask` with `{"file_url": "...", "question": "..."}` — parse URL → read file → single LLM call; returns `speak: false`.
+- **Legacy:** `POST /api/chat` with `mode: "agent"` and message `{drive_url_or_file_id}\n\n{user_question}` is short-circuited to the same pipeline (no agent planner).
+- Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
+- Answer language follows the user's question.
 - Content size is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000).
 
 ## Background jobs

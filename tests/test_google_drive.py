@@ -6,6 +6,8 @@ import pytest
 from googleapiclient.errors import HttpError
 
 from app.integrations.google_drive import (
+    DriveAgentMessageInvalidReference,
+    DriveAgentMessageOk,
     GoogleDriveAuthenticationError,
     GoogleDriveBinaryNotSupportedError,
     GoogleDriveIdError,
@@ -13,6 +15,7 @@ from app.integrations.google_drive import (
     extract_drive_file_reference,
     format_file_content,
     format_file_metadata,
+    parse_drive_agent_message,
     parse_drive_file_id,
     read_file_content,
 )
@@ -58,6 +61,42 @@ def test_extract_drive_file_reference_ignores_folder_first_line() -> None:
 
 def test_extract_drive_file_reference_question_only() -> None:
     assert extract_drive_file_reference("Mitä tässä sanotaan?") is None
+
+
+def test_parse_drive_agent_message_file_url_and_finnish_question() -> None:
+    message = "https://drive.google.com/file/d/abc123XYZ/view\n\nMitä tässä sanotaan?"
+    parsed = parse_drive_agent_message(message)
+    assert isinstance(parsed, DriveAgentMessageOk)
+    assert parsed.file_id == "abc123XYZ"
+    assert parsed.question == "Mitä tässä sanotaan?"
+
+
+def test_parse_drive_agent_message_bare_id() -> None:
+    file_id = "abcdefghijklmnop"
+    parsed = parse_drive_agent_message(f"{file_id}\n\nSummarize this.")
+    assert isinstance(parsed, DriveAgentMessageOk)
+    assert parsed.file_id == file_id
+    assert parsed.question == "Summarize this."
+
+
+def test_parse_drive_agent_message_search_url_invalid() -> None:
+    message = "https://drive.google.com/drive/search?q=test\n\nWhat is here?"
+    parsed = parse_drive_agent_message(message)
+    assert isinstance(parsed, DriveAgentMessageInvalidReference)
+
+
+def test_parse_drive_agent_message_folder_invalid() -> None:
+    message = "https://drive.google.com/drive/folders/folderId123\n\nWhat is here?"
+    parsed = parse_drive_agent_message(message)
+    assert isinstance(parsed, DriveAgentMessageInvalidReference)
+
+
+def test_parse_drive_agent_message_question_only_not_ask() -> None:
+    assert parse_drive_agent_message("Mitä tässä sanotaan?") is None
+
+
+def test_parse_drive_agent_message_unrelated_double_newline_not_ask() -> None:
+    assert parse_drive_agent_message("Hello\n\nHow are you?") is None
 
 
 def test_format_file_metadata() -> None:
