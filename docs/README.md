@@ -136,7 +136,9 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 | `GET /api/calendar/events` | Events in a date range for one calendar |
 | `GET /api/drive/files/{file_id}` | Google Drive file metadata (read-only) |
 | `GET /api/drive/files/{file_id}/content` | Google Drive file content as text (read-only) |
-| `POST /api/drive/ask` | Answer a question about a Drive file (one LLM call, no agent planner) |
+| `GET /api/drive/library` | List Drive files selectable for caching |
+| `GET/PUT/DELETE /api/drive/cache` | Singleton on-disk text cache for one Drive file |
+| `POST /api/drive/ask` | Answer from cache (`question` only) or live file (`file_url` + `question`) |
 | `POST /api/voice` | TTS request |
 | `GET /api/voice/mode` | Current Pi wake-word listening mode |
 | `PUT /api/voice/mode` | Enable/disable Pi wake-word listening |
@@ -162,9 +164,13 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 |-------|----------|
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
-| `POST /api/drive/ask` | JSON body: `file_url`, `question`; response: `{"content": "...", "speak": false}` |
+| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` |
+| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
+| `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
+| `DELETE /api/drive/cache` | Clear cached file (**204**) |
+| `POST /api/drive/ask` | JSON `{ question }` uses cache, or `{ file_url?, question }` for live read |
 
-`file_id` is parsed client-side (same rules as `parse_drive_file_id` / `extract_drive_file_reference` on the server).
+`file_id` / URLs use the same rules as `parse_drive_file_id` on the server. Clients can use **library → PUT cache → POST ask** without sending URLs on every question.
 
 **HTTP errors (UI mapping)**
 
@@ -180,7 +186,8 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 
 **Ask flow**
 
-- **Preferred:** `POST /api/drive/ask` with `{"file_url": "...", "question": "..."}` — parse URL → read file → single LLM call; returns `speak: false`.
+- **Preferred:** `GET /api/drive/library` → user picks `id` → `PUT /api/drive/cache` → `POST /api/drive/ask` with `{"question": "..."}` only (singleton cache under `GOOGLE_DRIVE_CACHE_DIR`, default `data/drive_context/`).
+- **Also:** `POST /api/drive/ask` with `{"file_url": "...", "question": "..."}` — one-shot live read (no cache).
 - **Legacy:** `POST /api/chat` with `mode: "agent"` and message `{drive_url_or_file_id}\n\n{user_question}` is short-circuited to the same pipeline (no agent planner).
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
 - Answer language follows the user's question.

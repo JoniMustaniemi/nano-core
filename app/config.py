@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     google_calendar_timezone: str = "Europe/Helsinki"
     google_calendar_ids: str = "primary"
     google_drive_max_export_bytes: int = Field(default=1_000_000, ge=1)
+    google_drive_cache_dir: str = "./data/drive_context"
     api_key: str = ""
     cors_allowed_origins: list[str] = Field(default_factory=list)
     auto_update_on_start: bool = False

@@ -156,7 +156,11 @@ def _download_request(request: Any, limit: int) -> tuple[bytes, bool]:
 def _raise_for_http_error(exc: HttpError) -> None:
     status = exc.resp.status if exc.resp else None
     if status == 404:
-        raise GoogleDriveNotFoundError("That Google Drive file was not found.") from exc
+        raise GoogleDriveNotFoundError(
+            "That Google Drive file was not found, or it is not shared with the "
+            "Google account on this device. Open sharing and add that account, or "
+            "use a direct file link the account can open."
+        ) from exc
     if status in (403, 401):
         raise GoogleDriveAccessError(
             "Google Drive denied access to that file. Check sharing and authorization."

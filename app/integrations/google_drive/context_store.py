@@ -1,0 +1,98 @@
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+from app.config import get_settings
+
+_META_FILE = "meta.json"
+_CONTENT_FILE = "content.txt"
+
+
+class DriveCacheMissingError(FileNotFoundError):
+    """Raised when no cached Drive file is available."""
+
+
+@dataclass(frozen=True, slots=True)
+class DriveCacheMeta:
+    file_id: str
+    name: str
+    mime_type: str
+    cached_at: str
+    truncated: bool
+    size: int | None = None
+
+
+def _cache_root() -> Path:
+    return Path(get_settings().google_drive_cache_dir)
+
+
+def cache_exists() -> bool:
+    root = _cache_root()
+    return (root / _META_FILE).is_file() and (root / _CONTENT_FILE).is_file()
+
+
+def clear_cache() -> None:
+    root = _cache_root()
+    if not root.exists():
+        return
+    for path in root.iterdir():
+        if path.is_file():
+            path.unlink(missing_ok=True)
+
+
+def replace_cache(
+    *,
+    file_id: str,
+    name: str,
+    mime_type: str,
+    content: str,
+    truncated: bool,
+    size: int | None = None,
+) -> DriveCacheMeta:
+    """
+    Replace the singleton Drive text cache on disk.
+    """
+    clear_cache()
+    root = _cache_root()
+    root.mkdir(parents=True, exist_ok=True)
+
+    meta = DriveCacheMeta(
+        file_id=file_id,
+        name=name,
+        mime_type=mime_type,
+        cached_at=datetime.now(UTC).isoformat(),
+        truncated=truncated,
+        size=size,
+    )
+    (root / _CONTENT_FILE).write_text(content, encoding="utf-8")
+    (root / _META_FILE).write_text(
+        json.dumps(asdict(meta), indent=2),
+        encoding="utf-8",
+    )
+    return meta
+
+
+def load_cache_meta() -> DriveCacheMeta:
+    if not cache_exists():
+        raise DriveCacheMissingError("No Drive file cached.")
+
+    root = _cache_root()
+    data = json.loads((root / _META_FILE).read_text(encoding="utf-8"))
+    return DriveCacheMeta(
+        file_id=str(data["file_id"]),
+        name=str(data["name"]),
+        mime_type=str(data["mime_type"]),
+        cached_at=str(data["cached_at"]),
+        truncated=bool(data["truncated"]),
+        size=int(data["size"]) if data.get("size") is not None else None,
+    )
+
+
+def load_cache_text() -> tuple[str, str, bool]:
+    meta = load_cache_meta()
+    root = _cache_root()
+    content = (root / _CONTENT_FILE).read_text(encoding="utf-8")
+    return meta.name, content, meta.truncated

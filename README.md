@@ -78,7 +78,7 @@ APScheduler.
 - **Timers** — `PATCH`/`DELETE` on `/api/timers/{id}` and `/api/stopwatches/{id}`
 - **Voice** — `/api/voice/*` (TTS, STT, mode, command)
 - **Calendar** — `/api/calendar/*`
-- **Drive** — `GET /api/drive/files/{file_id}`, `GET /api/drive/files/{file_id}/content`, `POST /api/drive/ask`
+- **Drive** — `GET /api/drive/library`, `GET/PUT/DELETE /api/drive/cache`, `GET /api/drive/files/{file_id}`, `GET .../content`, `POST /api/drive/ask`
 - **Weather** — `GET /api/weather/current` (uses last reported location)
 - **Proactive** — `GET /api/proactive`, `POST /api/proactive/dismiss`
 - **Health** — `GET /api/health` (public)

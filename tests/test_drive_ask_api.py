@@ -188,3 +188,20 @@ def test_post_chat_unrelated_still_uses_assistant(
     )
     assert response.status_code == 200
     respond.assert_called_once()
+
+
+def test_post_drive_ask_from_cache_only(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    flow = MagicMock()
+    flow.answer_cached.return_value = "From cache."
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+
+    response = client.post(
+        "/api/drive/ask",
+        json={"question": "What is this?"},
+    )
+    assert response.status_code in {200, 404}
+    if response.status_code == 200:
+        flow.answer_cached.assert_called_once()

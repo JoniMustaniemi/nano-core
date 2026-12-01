@@ -15,6 +15,14 @@ from app.integrations.google_drive import (
     parse_drive_file_id,
     read_file_content,
 )
+from app.integrations.google_drive.context_store import (
+    DriveCacheMeta,
+    DriveCacheMissingError,
+    clear_cache,
+    load_cache_meta,
+    replace_cache,
+)
+from app.integrations.google_drive.listing import list_selectable_files
 from app.llm.schemas import ChatResponse
 
 router = APIRouter(prefix="/drive", tags=["drive"])
@@ -23,6 +31,8 @@ _DRIVE_ASK_INVALID_FILE_URL_DETAIL = (
     "Could not parse a Google Drive file ID from that URL. "
     "Use a direct file link like https://drive.google.com/file/d/{id}/view or a file ID."
 )
+
+_NO_CACHE_DETAIL = "No Drive file cached. Select a file first."
 
 _drive_ask_flow = DriveAskFlow()
 
@@ -34,9 +44,45 @@ class DriveFileMetadataResponse(BaseModel):
     size: int | None = None
 
 
+class DriveLibraryFile(BaseModel):
+    id: str
+    name: str
+    mime_type: str
+    modified_time: str = ""
+
+
+class DriveLibraryResponse(BaseModel):
+    files: list[DriveLibraryFile]
+    next_page_token: str | None = None
+
+
+class DriveCacheResponse(BaseModel):
+    file_id: str
+    name: str
+    mime_type: str
+    cached_at: str
+    truncated: bool
+    size: int | None = None
+
+
+class DriveCachePutRequest(BaseModel):
+    file_id: str = Field(min_length=1)
+
+
 class DriveAskRequest(BaseModel):
-    file_url: str = Field(min_length=1)
     question: str = Field(min_length=1)
+    file_url: str | None = None
+
+
+def _cache_response(meta: DriveCacheMeta) -> DriveCacheResponse:
+    return DriveCacheResponse(
+        file_id=meta.file_id,
+        name=meta.name,
+        mime_type=meta.mime_type,
+        cached_at=meta.cached_at,
+        truncated=meta.truncated,
+        size=meta.size,
+    )
 
 
 def drive_error_to_http(exc: BaseException) -> HTTPException:
@@ -55,7 +101,87 @@ def drive_error_to_http(exc: BaseException) -> HTTPException:
         )
     if isinstance(exc, GoogleDriveIdError):
         return HTTPException(status_code=400, detail=str(exc))
+    if isinstance(exc, DriveCacheMissingError):
+        return HTTPException(status_code=404, detail=_NO_CACHE_DETAIL)
     raise exc
+
+
+@router.get("/library", response_model=DriveLibraryResponse)
+def drive_library(
+    page_token: str | None = None,
+    page_size: int = 50,
+) -> DriveLibraryResponse:
+    try:
+        result = list_selectable_files(page_size=page_size, page_token=page_token)
+    except (
+        GoogleDriveAuthenticationError,
+        GoogleDriveNotFoundError,
+        GoogleDriveAccessError,
+        HttpError,
+    ) as exc:
+        raise drive_error_to_http(exc) from exc
+
+    files = [
+        DriveLibraryFile(
+            id=str(item["id"]),
+            name=str(item["name"]),
+            mime_type=str(item["mime_type"]),
+            modified_time=str(item.get("modified_time") or ""),
+        )
+        for item in result.get("files", [])
+    ]
+    next_token = result.get("next_page_token")
+    return DriveLibraryResponse(
+        files=files,
+        next_page_token=next_token if isinstance(next_token, str) else None,
+    )
+
+
+@router.get("/cache", response_model=DriveCacheResponse)
+def get_drive_cache() -> DriveCacheResponse:
+    try:
+        meta = load_cache_meta()
+    except DriveCacheMissingError as exc:
+        raise drive_error_to_http(exc) from exc
+    return _cache_response(meta)
+
+
+@router.put("/cache", response_model=DriveCacheResponse)
+def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
+    try:
+        file_id = parse_drive_file_id(request.file_id)
+    except GoogleDriveIdError:
+        file_id = request.file_id.strip()
+
+    try:
+        metadata = get_file_metadata(file_id)
+        name, content, truncated = read_file_content(file_id)
+    except (
+        GoogleDriveAuthenticationError,
+        GoogleDriveNotFoundError,
+        GoogleDriveAccessError,
+        GoogleDriveBinaryNotSupportedError,
+        HttpError,
+    ) as exc:
+        raise drive_error_to_http(exc) from exc
+
+    mime_type = str(metadata.get("mimeType") or "")
+    size_raw = metadata.get("size")
+    size = int(size_raw) if isinstance(size_raw, int) else None
+    meta = replace_cache(
+        file_id=str(metadata.get("id") or file_id),
+        name=name,
+        mime_type=mime_type,
+        content=content,
+        truncated=truncated,
+        size=size,
+    )
+    return _cache_response(meta)
+
+
+@router.delete("/cache", status_code=204)
+def delete_drive_cache() -> None:
+    clear_cache()
 
 
 @router.get("/files/{file_id}", response_model=DriveFileMetadataResponse)
@@ -101,23 +227,30 @@ def read_drive_file_content(file_id: str) -> Response:
 
 @router.post("/ask", response_model=ChatResponse)
 def ask_drive_file(request: DriveAskRequest) -> ChatResponse:
-    try:
-        file_id = parse_drive_file_id(request.file_url)
-    except GoogleDriveIdError as exc:
-        raise HTTPException(
-            status_code=400,
-            detail=_DRIVE_ASK_INVALID_FILE_URL_DETAIL,
-        ) from exc
+    file_url = (request.file_url or "").strip()
+    if file_url:
+        try:
+            file_id = parse_drive_file_id(file_url)
+        except GoogleDriveIdError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=_DRIVE_ASK_INVALID_FILE_URL_DETAIL,
+            ) from exc
 
-    try:
-        content = _drive_ask_flow.answer(file_id=file_id, question=request.question)
-    except (
-        GoogleDriveAuthenticationError,
-        GoogleDriveNotFoundError,
-        GoogleDriveAccessError,
-        GoogleDriveBinaryNotSupportedError,
-        HttpError,
-    ) as exc:
-        raise drive_error_to_http(exc) from exc
+        try:
+            content = _drive_ask_flow.answer(file_id=file_id, question=request.question)
+        except (
+            GoogleDriveAuthenticationError,
+            GoogleDriveNotFoundError,
+            GoogleDriveAccessError,
+            GoogleDriveBinaryNotSupportedError,
+            HttpError,
+        ) as exc:
+            raise drive_error_to_http(exc) from exc
+    else:
+        try:
+            content = _drive_ask_flow.answer_cached(request.question)
+        except DriveCacheMissingError as exc:
+            raise drive_error_to_http(exc) from exc
 
     return ChatResponse(content=content, speak=False)
