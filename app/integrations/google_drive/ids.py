@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from urllib.parse import parse_qs, urlparse
 
 _FILE_ID_IN_PATH = re.compile(r"/file/d/([a-zA-Z0-9_-]+)")
+_DOCS_FILE_ID_IN_PATH = re.compile(
+    r"/(?:spreadsheets|document|presentation|forms|drawings)/d/([a-zA-Z0-9_-]+)"
+)
 _FOLDER_IN_PATH = re.compile(r"/drive/folders/([a-zA-Z0-9_-]+)")
 _BARE_FILE_ID = re.compile(r"^[a-zA-Z0-9_-]{10,}$")
 
@@ -44,6 +47,11 @@ def parse_drive_file_id(raw: str) -> str:
     path_match = _FILE_ID_IN_PATH.search(path)
     if path_match:
         return path_match.group(1)
+
+    if (parsed.hostname or "").lower() == "docs.google.com":
+        docs_match = _DOCS_FILE_ID_IN_PATH.search(path)
+        if docs_match:
+            return docs_match.group(1)
 
     query = parse_qs(parsed.query)
     id_values = query.get("id")
@@ -92,8 +100,8 @@ def extract_drive_file_reference(message: str) -> str | None:
 
 
 _DRIVE_ASK_INVALID_REFERENCE_HELP = (
-    "That link is not a direct Google Drive file. "
-    "Use a file link like https://drive.google.com/file/d/{id}/view or paste the file ID."
+    "That link is not a readable Google Drive file. "
+    "Use a file/d/ link, a Docs/Sheets edit URL, or paste the file ID."
 )
 
 

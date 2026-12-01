@@ -32,6 +32,31 @@ def test_parse_drive_file_id_from_file_url() -> None:
     assert parse_drive_file_id(url) == "abc123XYZ"
 
 
+def test_parse_drive_file_id_from_spreadsheets_edit_url() -> None:
+    file_id = "1t-pLnIYjSfCiJbO7jGLzjb4xxvElZ_IC6foemXfCKz8"
+    url = f"https://docs.google.com/spreadsheets/d/{file_id}/edit?gid=2037511110#gid=2037511110"
+    assert parse_drive_file_id(url) == file_id
+
+
+def test_parse_drive_file_id_from_document_edit_url() -> None:
+    url = "https://docs.google.com/document/d/docId123456/edit"
+    assert parse_drive_file_id(url) == "docId123456"
+
+
+def test_parse_drive_file_id_from_presentation_edit_url() -> None:
+    url = "https://docs.google.com/presentation/d/slideId123456/edit"
+    assert parse_drive_file_id(url) == "slideId123456"
+
+
+def test_parse_drive_agent_message_spreadsheets_edit_url() -> None:
+    file_id = "1t-pLnIYjSfCiJbO7jGLzjb4xxvElZ_IC6foemXfCKz8"
+    url = f"https://docs.google.com/spreadsheets/d/{file_id}/edit?gid=1"
+    parsed = parse_drive_agent_message(f"{url}\n\nwhat is this file about?")
+    assert isinstance(parsed, DriveAgentMessageOk)
+    assert parsed.file_id == file_id
+    assert parsed.question == "what is this file about?"
+
+
 def test_parse_drive_file_id_from_open_url() -> None:
     url = "https://drive.google.com/open?id=openId123456"
     assert parse_drive_file_id(url) == "openId123456"
