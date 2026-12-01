@@ -9,6 +9,8 @@ from app.config import get_settings
 
 _META_FILE = "meta.json"
 _CONTENT_FILE = "content.txt"
+_META_NEW = "meta.json.new"
+_CONTENT_NEW = "content.txt.new"
 
 
 class DriveCacheMissingError(FileNotFoundError):
@@ -53,9 +55,8 @@ def replace_cache(
     size: int | None = None,
 ) -> DriveCacheMeta:
     """
-    Replace the singleton Drive text cache on disk.
+    Replace the singleton Drive text cache on disk (write new files, then swap).
     """
-    clear_cache()
     root = _cache_root()
     root.mkdir(parents=True, exist_ok=True)
 
@@ -67,11 +68,19 @@ def replace_cache(
         truncated=truncated,
         size=size,
     )
-    (root / _CONTENT_FILE).write_text(content, encoding="utf-8")
-    (root / _META_FILE).write_text(
-        json.dumps(asdict(meta), indent=2),
-        encoding="utf-8",
-    )
+
+    content_new = root / _CONTENT_NEW
+    meta_new = root / _META_NEW
+    content_new.write_text(content, encoding="utf-8")
+    meta_new.write_text(json.dumps(asdict(meta), indent=2), encoding="utf-8")
+
+    final_content = root / _CONTENT_FILE
+    final_meta = root / _META_FILE
+    final_content.unlink(missing_ok=True)
+    final_meta.unlink(missing_ok=True)
+    content_new.replace(final_content)
+    meta_new.replace(final_meta)
+
     return meta
 
 

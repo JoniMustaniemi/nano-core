@@ -176,7 +176,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 
 | Status | Meaning |
 |--------|---------|
-| 503 | Google token missing or invalid — run `nano-core auth-google` on the Pi |
+| 503 | Google token missing or invalid — run `nano-core auth-google` on the Pi; or LLM could not complete Drive ask (busy/context) |
 | 404 | File not found |
 | 403 | Access denied (sharing) |
 | 415 | Binary/non-text file not supported for text preview |
@@ -192,6 +192,16 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
 - Answer language follows the user's question.
 - Content size is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000).
+- Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Tune with:
+
+| Setting | Default | Purpose |
+|---------|---------|---------|
+| `GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS` | `6000` | At or below this length, one LLM call |
+| `GOOGLE_DRIVE_ASK_CHUNK_CHARS` | `3500` | Max characters per map step |
+| `GOOGLE_DRIVE_ASK_CHUNK_OVERLAP` | `200` | Overlap between chunks |
+| `GOOGLE_DRIVE_ASK_MAX_CHUNKS` | `12` | Cap map steps |
+
+Legacy `POST /api/chat` Drive short-circuit returns **200** with the same LLM failure text in `content` instead of HTTP 503.
 
 ## Background jobs
 

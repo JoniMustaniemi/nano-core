@@ -190,6 +190,24 @@ def test_post_chat_unrelated_still_uses_assistant(
     respond.assert_called_once()
 
 
+def test_post_drive_ask_llm_error_503(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.assistant.flows.drive_ask import DriveAskLlmError
+
+    flow = MagicMock()
+    flow.answer_cached.side_effect = DriveAskLlmError("Model busy.")
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+
+    response = client.post(
+        "/api/drive/ask",
+        json={"question": "What?"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Model busy."
+
+
 def test_post_drive_ask_from_cache_only(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

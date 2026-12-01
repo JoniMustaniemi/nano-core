@@ -5,7 +5,11 @@ from fastapi.responses import JSONResponse
 from googleapiclient.errors import HttpError
 
 from app.api.deps import get_assistant_service
-from app.assistant.flows.drive_ask import DriveAskFlow, drive_ask_user_message_for_error
+from app.assistant.flows.drive_ask import (
+    DriveAskFlow,
+    DriveAskLlmError,
+    drive_ask_user_message_for_error,
+)
 from app.assistant.service import AssistantService
 from app.integrations.google_drive import (
     DriveAgentMessageInvalidReference,
@@ -44,6 +48,7 @@ def _try_drive_agent_chat(message: str) -> ChatResponse | None:
         GoogleDriveAccessError,
         GoogleDriveBinaryNotSupportedError,
         HttpError,
+        DriveAskLlmError,
     ) as exc:
         return ChatResponse(content=drive_ask_user_message_for_error(exc), speak=False)
     return ChatResponse(content=content, speak=False)

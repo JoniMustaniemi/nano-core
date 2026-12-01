@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Response
 from googleapiclient.errors import HttpError
 from pydantic import BaseModel, Field
 
-from app.assistant.flows.drive_ask import DriveAskFlow
+from app.assistant.flows.drive_ask import DriveAskFlow, DriveAskLlmError
 from app.integrations.google_drive import (
     GoogleDriveAccessError,
     GoogleDriveAuthenticationError,
@@ -103,6 +103,8 @@ def drive_error_to_http(exc: BaseException) -> HTTPException:
         return HTTPException(status_code=400, detail=str(exc))
     if isinstance(exc, DriveCacheMissingError):
         return HTTPException(status_code=404, detail=_NO_CACHE_DETAIL)
+    if isinstance(exc, DriveAskLlmError):
+        return HTTPException(status_code=503, detail=str(exc))
     raise exc
 
 
@@ -245,12 +247,13 @@ def ask_drive_file(request: DriveAskRequest) -> ChatResponse:
             GoogleDriveAccessError,
             GoogleDriveBinaryNotSupportedError,
             HttpError,
+            DriveAskLlmError,
         ) as exc:
             raise drive_error_to_http(exc) from exc
     else:
         try:
             content = _drive_ask_flow.answer_cached(request.question)
-        except DriveCacheMissingError as exc:
+        except (DriveCacheMissingError, DriveAskLlmError) as exc:
             raise drive_error_to_http(exc) from exc
 
     return ChatResponse(content=content, speak=False)

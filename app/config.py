@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     google_calendar_ids: str = "primary"
     google_drive_max_export_bytes: int = Field(default=1_000_000, ge=1)
     google_drive_cache_dir: str = "./data/drive_context"
+    google_drive_ask_chunk_chars: int = Field(default=3500, ge=500)
+    google_drive_ask_chunk_overlap: int = Field(default=200, ge=0)
+    google_drive_ask_max_chunks: int = Field(default=12, ge=1)
+    google_drive_ask_single_shot_chars: int = Field(default=6000, ge=500)
     api_key: str = ""
     cors_allowed_origins: list[str] = Field(default_factory=list)
     auto_update_on_start: bool = False
