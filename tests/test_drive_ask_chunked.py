@@ -73,7 +73,7 @@ def test_all_map_none_skips_inventing(monkeypatch: pytest.MonkeyPatch) -> None:
         truncated=False,
         question="What?",
     )
-    assert "could not find" in answer.lower()
+    assert "löytänyt" in answer.lower()
     assert client.complete.call_count >= 1
     assert client.complete.call_count < 10  # no reduce when no notes
 

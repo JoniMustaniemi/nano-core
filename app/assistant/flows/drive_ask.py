@@ -1,36 +1,21 @@
 from __future__ import annotations
 
-from googleapiclient.errors import HttpError
-
 from app.assistant.prompts import (
     DRIVE_ASK_CHUNK_PROMPT,
     DRIVE_ASK_PROMPT,
     DRIVE_ASK_REDUCE_PROMPT,
 )
 from app.config import get_settings
-from app.integrations.google_drive import (
-    GoogleDriveAccessError,
-    GoogleDriveAuthenticationError,
-    GoogleDriveBinaryNotSupportedError,
-    GoogleDriveNotFoundError,
-    format_file_content,
-    read_file_content,
-)
+from app.integrations.google_drive import format_file_content, read_file_content
 from app.integrations.google_drive.chunking import iter_text_chunks
-from app.integrations.google_drive.context_store import (
-    DriveCacheMissingError,
-    load_cache_text,
-)
+from app.integrations.google_drive.context_store import load_cache_text
+from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
 from app.llm.providers.shared import unavailable_message
 from app.runtime.activity import activity
 from app.runtime.status_copy import THINKING_DETAIL, THINKING_TITLE
 
-_DRIVE_LLM_FAILURE = (
-    "The language model could not complete this request. "
-    "The file may be too large for one pass, or the model is busy. Try again shortly."
-)
 _EMPTY_LLM_RESPONSE = "Local LLM returned an empty response."
 _NONE_MARKERS = frozenset({"NONE", "none", "None"})
 
@@ -42,7 +27,7 @@ class DriveAskLlmError(RuntimeError):
 def _complete_or_raise(client: LLMClient, messages: list[dict[str, str]]) -> str:
     content = client.complete(messages=messages).strip()
     if not content or content == unavailable_message() or content == _EMPTY_LLM_RESPONSE:
-        raise DriveAskLlmError(_DRIVE_LLM_FAILURE)
+        raise DriveAskLlmError(drive_user_text("llm_failure"))
     return content
 
 
@@ -119,9 +104,9 @@ def _answer_chunked(
 
     if not notes:
         return (
-            "I could not find anything in the file text that answers that question."
+            drive_user_text("no_answer_in_file")
             if question.strip()
-            else "I could not find relevant information in the file."
+            else drive_user_text("no_relevant_info")
         )
 
     collected = "\n".join(f"- {line}" if not line.startswith("-") else line for line in notes)
@@ -180,18 +165,4 @@ class DriveAskFlow:
 
 def drive_ask_user_message_for_error(exc: BaseException) -> str:
     """Map Drive integration errors to chat-visible text (HTTP 200 on /api/chat)."""
-    if isinstance(exc, DriveAskLlmError):
-        return str(exc)
-    if isinstance(exc, DriveCacheMissingError):
-        return str(exc)
-    if isinstance(exc, GoogleDriveAuthenticationError):
-        return str(exc)
-    if isinstance(exc, GoogleDriveNotFoundError):
-        return str(exc)
-    if isinstance(exc, GoogleDriveAccessError):
-        return str(exc)
-    if isinstance(exc, GoogleDriveBinaryNotSupportedError):
-        return str(exc)
-    if isinstance(exc, HttpError):
-        return f"Google Drive API request failed: {exc}"
-    raise exc
+    return drive_http_detail(exc)

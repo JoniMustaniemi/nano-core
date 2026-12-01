@@ -23,16 +23,10 @@ from app.integrations.google_drive.context_store import (
     replace_cache,
 )
 from app.integrations.google_drive.listing import list_selectable_files
+from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.schemas import ChatResponse
 
 router = APIRouter(prefix="/drive", tags=["drive"])
-
-_DRIVE_ASK_INVALID_FILE_URL_DETAIL = (
-    "Could not parse a Google Drive file ID from that URL. "
-    "Use a direct file link like https://drive.google.com/file/d/{id}/view or a file ID."
-)
-
-_NO_CACHE_DETAIL = "No Drive file cached. Select a file first."
 
 _drive_ask_flow = DriveAskFlow()
 
@@ -86,25 +80,23 @@ def _cache_response(meta: DriveCacheMeta) -> DriveCacheResponse:
 
 
 def drive_error_to_http(exc: BaseException) -> HTTPException:
+    detail = drive_http_detail(exc)
     if isinstance(exc, GoogleDriveAuthenticationError):
-        return HTTPException(status_code=503, detail=str(exc))
+        return HTTPException(status_code=503, detail=detail)
     if isinstance(exc, GoogleDriveNotFoundError):
-        return HTTPException(status_code=404, detail=str(exc))
+        return HTTPException(status_code=404, detail=detail)
     if isinstance(exc, GoogleDriveAccessError):
-        return HTTPException(status_code=403, detail=str(exc))
+        return HTTPException(status_code=403, detail=detail)
     if isinstance(exc, GoogleDriveBinaryNotSupportedError):
-        return HTTPException(status_code=415, detail=str(exc))
+        return HTTPException(status_code=415, detail=detail)
     if isinstance(exc, HttpError):
-        return HTTPException(
-            status_code=502,
-            detail=f"Google Drive API request failed: {exc}",
-        )
+        return HTTPException(status_code=502, detail=detail)
     if isinstance(exc, GoogleDriveIdError):
-        return HTTPException(status_code=400, detail=str(exc))
+        return HTTPException(status_code=400, detail=detail)
     if isinstance(exc, DriveCacheMissingError):
-        return HTTPException(status_code=404, detail=_NO_CACHE_DETAIL)
+        return HTTPException(status_code=404, detail=detail)
     if isinstance(exc, DriveAskLlmError):
-        return HTTPException(status_code=503, detail=str(exc))
+        return HTTPException(status_code=503, detail=detail)
     raise exc
 
 
@@ -236,7 +228,7 @@ def ask_drive_file(request: DriveAskRequest) -> ChatResponse:
         except GoogleDriveIdError as exc:
             raise HTTPException(
                 status_code=400,
-                detail=_DRIVE_ASK_INVALID_FILE_URL_DETAIL,
+                detail=drive_user_text("invalid_file_url"),
             ) from exc
 
         try:

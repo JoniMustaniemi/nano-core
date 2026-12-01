@@ -20,6 +20,7 @@ from app.integrations.google_drive import (
     GoogleDriveNotFoundError,
     parse_drive_agent_message,
 )
+from app.integrations.google_drive.user_copy import drive_user_text
 from app.llm.schemas import ChatRequest, ChatResponse
 from app.runtime.activity import activity
 
@@ -37,7 +38,7 @@ def _try_drive_agent_chat(message: str) -> ChatResponse | None:
     if parsed is None:
         return None
     if isinstance(parsed, DriveAgentMessageInvalidReference):
-        return ChatResponse(content=parsed.help_message, speak=False)
+        return ChatResponse(content=drive_user_text("invalid_reference_help"), speak=False)
     if not isinstance(parsed, DriveAgentMessageOk):
         return None
     try:

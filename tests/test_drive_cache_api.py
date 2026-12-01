@@ -80,7 +80,7 @@ def test_get_cache_without_file_returns_404(
 ) -> None:
     response = client.get("/api/drive/cache")
     assert response.status_code == 404
-    assert "Select a file" in response.json()["detail"]
+    assert "välimuistissa" in response.json()["detail"]
 
 
 def test_delete_cache(

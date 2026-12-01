@@ -164,7 +164,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 |-------|----------|
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
-| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` |
+| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (omits blank/untitled placeholders such as “nimetön asiakirja”) |
 | `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
@@ -190,7 +190,8 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 - **Also:** `POST /api/drive/ask` with `{"file_url": "...", "question": "..."}` — one-shot live read (no cache).
 - **Legacy:** `POST /api/chat` with `mode: "agent"` and message `{drive_url_or_file_id}\n\n{user_question}` is short-circuited to the same pipeline (no agent planner).
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
-- Answer language follows the user's question.
+- **Answers** from `POST /api/drive/ask` are always **Finnish** (LLM prompt policy).
+- **Localization:** API `detail` strings and non-LLM fallbacks follow `GOOGLE_DRIVE_LOCALE` (`fi` default, `en` for debugging). Legacy chat Drive short-circuit uses the same copy for `content`. No request `locale` field; set env on the Pi. nano-ui should show server `detail` as-is when Finnish.
 - Content size is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000).
 - Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Tune with:
 
@@ -200,8 +201,16 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_ASK_CHUNK_CHARS` | `3500` | Max characters per map step |
 | `GOOGLE_DRIVE_ASK_CHUNK_OVERLAP` | `200` | Overlap between chunks |
 | `GOOGLE_DRIVE_ASK_MAX_CHUNKS` | `12` | Cap map steps |
+| `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 
 Legacy `POST /api/chat` Drive short-circuit returns **200** with the same LLM failure text in `content` instead of HTTP 503.
+
+**nano-ui handoff (not implemented in nano-core)**
+
+| Topic | Backend | UI work in nano-ui |
+|-------|---------|-------------------|
+| Library list | `GET /api/drive/library` omits files with no real name (empty or Google placeholders like `nimetön asiakirja`, `Untitled document`, …). See `is_listable_drive_file_name` in `app/integrations/google_drive/listing.py`. | No client filter needed after refresh; optional defensive filter only. |
+| Unselect / clear file | `DELETE /api/drive/cache` → **204**; then `GET /api/drive/cache` → **404**. Already wrapped as `deleteDriveCache()` in `home-drive-core.js`. | Add control (e.g. header “Clear”) visible when a file is selected: call `deleteDriveCache()`, reset title/thread/`driveCachedFileId`, disable ask, clear active library row. |
 
 ## Background jobs
 

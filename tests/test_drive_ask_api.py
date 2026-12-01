@@ -63,7 +63,8 @@ def test_post_drive_ask_invalid_search_url(client: TestClient) -> None:
         },
     )
     assert response.status_code == 400
-    assert "file" in response.json()["detail"].lower()
+    detail = response.json()["detail"].lower()
+    assert "drive" in detail or "tunnistetta" in detail
 
 
 def test_post_drive_ask_auth_error(
@@ -86,7 +87,7 @@ def test_post_drive_ask_auth_error(
         },
     )
     assert response.status_code == 503
-    assert "token.json" in response.json()["detail"]
+    assert "auth-google" in response.json()["detail"]
 
 
 def test_post_drive_ask_not_found(
@@ -166,7 +167,8 @@ def test_post_chat_drive_search_url_no_agent(
     message = "https://drive.google.com/drive/search?q=test\n\nWhat is here?"
     response = client.post("/api/chat", json={"message": message, "mode": "agent"})
     assert response.status_code == 200
-    assert "file" in response.json()["content"].lower()
+    content = response.json()["content"].lower()
+    assert "drive" in content or "tiedosto" in content
     respond.assert_not_called()
 
 
@@ -195,9 +197,10 @@ def test_post_drive_ask_llm_error_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from app.assistant.flows.drive_ask import DriveAskLlmError
+    from app.integrations.google_drive.user_copy import drive_user_text
 
     flow = MagicMock()
-    flow.answer_cached.side_effect = DriveAskLlmError("Model busy.")
+    flow.answer_cached.side_effect = DriveAskLlmError(drive_user_text("llm_failure"))
     monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
 
     response = client.post(
@@ -205,7 +208,7 @@ def test_post_drive_ask_llm_error_503(
         json={"question": "What?"},
     )
     assert response.status_code == 503
-    assert response.json()["detail"] == "Model busy."
+    assert response.json()["detail"] == drive_user_text("llm_failure")
 
 
 def test_post_drive_ask_from_cache_only(

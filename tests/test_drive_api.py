@@ -44,4 +44,4 @@ def test_read_drive_file_metadata_auth_error(
 
     response = client.get("/api/drive/files/abc")
     assert response.status_code == 503
-    assert "token.json is missing" in response.json()["detail"]
+    assert "auth-google" in response.json()["detail"]

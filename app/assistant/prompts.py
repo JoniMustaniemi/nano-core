@@ -243,7 +243,7 @@ POLISH_SYSTEM_PROMPT = _section(_PERSONALITY, _FIRST_PERSON, _POLISH)
 
 _DRIVE_ASK = _section(
     "You answer questions about a Google Drive file using only the file text provided in the user message.",
-    "Answer in the same language as the user's question.",
+    "Always answer in Finnish (suomi).",
     "If the file content was truncated, say your answer is based on partial content.",
     "Do not invent facts beyond the file text.",
     "Return only the answer text with no preamble.",
@@ -254,14 +254,14 @@ DRIVE_ASK_PROMPT = _section(_DRIVE_ASK)
 _DRIVE_ASK_CHUNK = _section(
     "You read one excerpt from a larger file.",
     "Extract short bullet facts from this excerpt only that help answer the user's question.",
-    "Use the same language as the user's question.",
+    "Always write notes in Finnish (suomi).",
     "If nothing in this excerpt helps, reply with exactly: NONE",
     "Do not invent facts beyond the excerpt.",
 )
 
 _DRIVE_ASK_REDUCE = _section(
     "You answer the user's question using only the collected notes below.",
-    "Use the same language as the user's question.",
+    "Always answer in Finnish (suomi).",
     "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
     "Do not invent facts beyond the notes.",
     "Return only the final answer text.",

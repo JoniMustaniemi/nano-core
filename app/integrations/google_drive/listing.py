@@ -7,6 +7,26 @@ from googleapiclient.errors import HttpError
 from app.integrations.google_drive.auth import get_drive_service
 from app.integrations.google_drive.client import _raise_for_http_error
 
+_UNLISTABLE_DRIVE_NAMES = frozenset(
+    {
+        "nimetön asiakirja",
+        "nimetön laskentataulukko",
+        "nimetön esitys",
+        "untitled document",
+        "untitled spreadsheet",
+        "untitled presentation",
+    }
+)
+
+
+def is_listable_drive_file_name(name: object) -> bool:
+    """Return False for blank names and Google default untitled placeholders."""
+    text = str(name or "").strip()
+    if not text:
+        return False
+    return text.casefold() not in _UNLISTABLE_DRIVE_NAMES
+
+
 _SELECTABLE_FILES_QUERY = (
     "mimeType='application/vnd.google-apps.document' or "
     "mimeType='application/vnd.google-apps.spreadsheet' or "
@@ -60,6 +80,8 @@ def list_selectable_files(
             name = item.get("name")
             mime = item.get("mimeType")
             if not isinstance(file_id, str) or not file_id.strip():
+                continue
+            if not is_listable_drive_file_name(name):
                 continue
             files.append(
                 {
