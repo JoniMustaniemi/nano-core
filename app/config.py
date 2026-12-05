@@ -30,9 +30,6 @@ class Settings(BaseSettings):
     health_test_failure_enabled: bool = False
     health_test_failure_detail: str = "Intentional health-check failure for testing."
     database_size_warning_bytes: int = Field(default=50_000_000, ge=1)
-    internal_note_retry_interval_seconds: int = Field(default=1800, ge=60)
-    internal_note_retry_max_interval_seconds: int = Field(default=14400, ge=300)
-    internal_note_max_attempts: int = Field(default=5, ge=1)
     proactive_conversation_id: str = "agent-default"
     google_credentials_path: str = "./credentials.json"
     google_token_path: str = "./token.json"

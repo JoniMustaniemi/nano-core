@@ -44,15 +44,15 @@ Nano knows your location, it reports current weather conditions from Open-Meteo.
 
 ### Memory and files
 
-Nano remembers your chat history and keeps private internal notes for follow-up topics
-you asked to discuss later. In the workspace, Nano can read, write, and list files and
-run small local Python scripts.
+Nano remembers your chat history and can list persisted internal notes through the agent
+or the storage API. In the workspace, Nano can read, write, and list files and run
+small local Python scripts.
 
 ### Stay informed
 
-Nano follows up on deferred topics from internal notes and surfaces proactive offers
-when something needs your attention. Boot and idle status keep you oriented. When a
-newer version is available, Nano can prompt you to update.
+Boot and idle status keep you oriented. A background scheduler runs health checks and
+can announce problems out loud. When a newer version is available, Nano can prompt you
+to update.
 
 ### Startup
 

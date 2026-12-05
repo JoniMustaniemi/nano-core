@@ -1,8 +1,7 @@
 from datetime import UTC, datetime
 
 from app.common.types import ProactiveOffer
-from app.memory import repository
-from app.memory.internal_note_service import InternalNoteService
+from app.memory import internal_notes, repository
 
 
 def test_storage_snapshot_exposes_saved_records(api_client) -> None:
@@ -20,7 +19,13 @@ def test_storage_snapshot_exposes_saved_records(api_client) -> None:
         payload={"goal": "clearer timer errors"},
         created_at=datetime.now(UTC),
     )
-    InternalNoteService().record_from_offer(offer, next_attempt_at=datetime.now(UTC))
+    internal_notes.add_internal_note(
+        kind=offer.kind,
+        title=offer.title,
+        content=offer.summary,
+        payload_json=offer.to_json(),
+        next_attempt_at=datetime.now(UTC),
+    )
 
     storage = api_client.get("/api/storage")
 

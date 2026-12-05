@@ -92,14 +92,13 @@ Defaults live in `app/config.py`.
 | `app/integrations/google_drive/` | Google Drive read-only client, ID parsing, and formatting |
 | `app/integrations/weather/` | Open-Meteo client, WMO formatting, and weather errors |
 | `app/runtime/location.py` | In-memory client-reported geographic location |
-| `app/workspace/` | Workspace file-walking and inventory hashing |
 | `app/assistant/` | Orchestrator, dispatch, router, planner, flows, response pipeline |
 | `app/assistant/guard/` | Response quality detectors and LLM rewrite pass |
 | `app/tools/` | Registered tool handlers (`*_tools.py` register via `registry.py`) |
 | `app/tools/files.py` | Core file I/O used by tools; `file_tools.py` registers the tool wrappers |
 | `app/timers/` | Timer parsing, operations, formatting, and API serialization |
 | `app/memory/` | SQLModel tables, repositories, and schema migrations |
-| `app/proactive/` | Proactive offer state for the web UI |
+| `app/proactive/` | In-memory proactive session state for the web UI (snapshot/dismiss) |
 | `app/llm/` | Client, factory, protocol, and provider backends |
 | `app/scheduler/` | Timer and health jobs |
 | `app/voice/` | `VoiceOutput` protocol, GLaDOS synthesis, Vosk STT, wake listener |
@@ -113,7 +112,7 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 |-------|---------|
 | `ChatMessage` | Per-conversation history |
 | `Timer` | Countdown timers |
-| `InternalNote` | Deferred follow-ups |
+| `InternalNote` | Persisted notes (list via agent tool or `GET /api/storage`) |
 
 ## HTTP API
 
@@ -130,7 +129,7 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 | `GET /api/events` | SSE activity stream |
 | `GET /api/tool-commands` | Web UI quick commands |
 | `GET /api/storage` | Storage snapshot |
-| `GET /api/proactive` | Proactive offer state |
+| `GET /api/proactive` | Proactive session snapshot for the web UI |
 | `GET /api/calendar/calendars` | Available Google calendars |
 | `GET /api/calendar/default` | Default configured calendar ID |
 | `GET /api/calendar/events` | Events in a date range for one calendar |

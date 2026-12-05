@@ -9,8 +9,17 @@ from helpers.agent_fixtures import (
 
 from app.common.types import ProactiveOffer
 from app.memory import internal_notes, repository
-from app.memory.internal_note_service import InternalNoteService
 from app.memory.repository import list_recent_chat_messages, wipe_database
+
+
+def _seed_internal_note(offer: ProactiveOffer) -> None:
+    internal_notes.add_internal_note(
+        kind=offer.kind,
+        title=offer.title,
+        content=offer.summary,
+        payload_json=offer.to_json(),
+        next_attempt_at=datetime.now(UTC),
+    )
 
 
 def test_agent_requires_confirmation_before_wiping_database(monkeypatch, tmp_path) -> None:
@@ -60,7 +69,7 @@ def test_agent_wipes_database_after_confirmation(monkeypatch, tmp_path) -> None:
         payload={"goal": "clearer timer errors"},
         created_at=datetime.now(UTC),
     )
-    InternalNoteService().record_from_offer(offer, next_attempt_at=datetime.now(UTC))
+    _seed_internal_note(offer)
 
     first = agent_respond("Wipe your database.")
     second = agent_respond("yes")
@@ -93,7 +102,7 @@ def test_wipe_database_clears_all_tables() -> None:
         payload={"goal": "clearer timer errors"},
         created_at=datetime.now(UTC),
     )
-    InternalNoteService().record_from_offer(offer, next_attempt_at=datetime.now(UTC))
+    _seed_internal_note(offer)
 
     wipe_database()
 

@@ -3,8 +3,18 @@ from datetime import UTC, datetime
 from app.assistant.agent_router import AgentRouter
 from app.assistant.rules.intents import is_internal_note_list_request
 from app.common.types import ProactiveOffer
-from app.memory.internal_note_service import InternalNoteService
+from app.memory import internal_notes
 from app.tools import get_tool
+
+
+def _seed_internal_note(offer: ProactiveOffer) -> None:
+    internal_notes.add_internal_note(
+        kind=offer.kind,
+        title=offer.title,
+        content=offer.summary,
+        payload_json=offer.to_json(),
+        next_attempt_at=datetime.now(UTC),
+    )
 
 
 def test_list_internal_notes_tool_formats_saved_notes() -> None:
@@ -15,7 +25,7 @@ def test_list_internal_notes_tool_formats_saved_notes() -> None:
         payload={"goal": "clearer timer errors"},
         created_at=datetime.now(UTC),
     )
-    InternalNoteService().record_from_offer(offer, next_attempt_at=datetime.now(UTC))
+    _seed_internal_note(offer)
 
     tool = get_tool("list_internal_notes")
     assert tool is not None
@@ -34,7 +44,7 @@ def test_storage_snapshot_includes_internal_notes(api_client) -> None:
         payload={"goal": "clearer timer errors"},
         created_at=datetime.now(UTC),
     )
-    InternalNoteService().record_from_offer(offer, next_attempt_at=datetime.now(UTC))
+    _seed_internal_note(offer)
 
     response = api_client.get("/api/storage")
 

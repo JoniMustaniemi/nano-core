@@ -1,4 +1,3 @@
-from app.config import get_settings
 from app.integrations.google_calendar.auth import (
     GoogleCalendarAuthenticationError,
     GoogleCalendarNotFoundError,
@@ -31,5 +30,4 @@ __all__ = [
     "list_upcoming_events",
     "resolve_calendar_ids",
     "run_authorization_flow",
-    "get_settings",
 ]

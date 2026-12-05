@@ -9,11 +9,6 @@ from app.integrations.google.auth import (
     run_authorization_flow,
 )
 
-SCOPES = [
-    "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/drive.readonly",
-]
-
 
 class GoogleCalendarAuthenticationError(GoogleAuthenticationError):
     pass
@@ -47,7 +42,6 @@ def get_calendar_service() -> Resource:
 __all__ = [
     "GoogleCalendarAuthenticationError",
     "GoogleCalendarNotFoundError",
-    "SCOPES",
     "configured_calendar_ids",
     "get_calendar_service",
     "run_authorization_flow",
