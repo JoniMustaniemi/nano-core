@@ -22,7 +22,12 @@ from app.integrations.google_drive.context_store import (
     load_cache_meta,
     replace_cache,
 )
-from app.integrations.google_drive.listing import list_selectable_files
+from app.integrations.google_drive.listing import (
+    GoogleDriveFileNotInLibraryFolderError,
+    GoogleDriveLibraryFolderNotFoundError,
+    assert_file_in_library_folder,
+    list_selectable_files,
+)
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.schemas import ChatResponse
 
@@ -87,6 +92,10 @@ def drive_error_to_http(exc: BaseException) -> HTTPException:
         return HTTPException(status_code=404, detail=detail)
     if isinstance(exc, GoogleDriveAccessError):
         return HTTPException(status_code=403, detail=detail)
+    if isinstance(exc, GoogleDriveLibraryFolderNotFoundError):
+        return HTTPException(status_code=404, detail=str(exc))
+    if isinstance(exc, GoogleDriveFileNotInLibraryFolderError):
+        return HTTPException(status_code=403, detail=str(exc))
     if isinstance(exc, GoogleDriveBinaryNotSupportedError):
         return HTTPException(status_code=415, detail=detail)
     if isinstance(exc, HttpError):
@@ -111,6 +120,7 @@ def drive_library(
         GoogleDriveAuthenticationError,
         GoogleDriveNotFoundError,
         GoogleDriveAccessError,
+        GoogleDriveLibraryFolderNotFoundError,
         HttpError,
     ) as exc:
         raise drive_error_to_http(exc) from exc
@@ -148,6 +158,7 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         file_id = request.file_id.strip()
 
     try:
+        assert_file_in_library_folder(file_id)
         metadata = get_file_metadata(file_id)
         name, content, truncated = read_file_content(file_id)
     except (
@@ -155,6 +166,8 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         GoogleDriveNotFoundError,
         GoogleDriveAccessError,
         GoogleDriveBinaryNotSupportedError,
+        GoogleDriveFileNotInLibraryFolderError,
+        GoogleDriveLibraryFolderNotFoundError,
         HttpError,
     ) as exc:
         raise drive_error_to_http(exc) from exc

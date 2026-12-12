@@ -82,6 +82,21 @@ def isolate_api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def bypass_nano_drive_library_checks(
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> None:
+    """Keep most Drive API tests offline; folder scoping tests opt out via marker."""
+    if request.node.get_closest_marker("drive_library_folder"):
+        return
+
+    monkeypatch.setattr(
+        "app.api.drive.assert_file_in_library_folder",
+        lambda _file_id: None,
+    )
+
+
+@pytest.fixture(autouse=True)
 def stub_local_voice_output(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never play TTS on the host speaker during tests (default mode is both)."""
     from app.voice.output import get_voice_output
