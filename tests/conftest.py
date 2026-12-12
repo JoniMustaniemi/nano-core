@@ -82,6 +82,21 @@ def isolate_api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def disable_drive_library_folder_scope(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep Drive API tests offline unless a case enables library folder scoping."""
+    from app.config import get_settings
+    from app.integrations.google_drive.listing import clear_library_folder_cache
+
+    monkeypatch.setenv("GOOGLE_DRIVE_LIBRARY_FOLDER_NAME", "")
+    monkeypatch.setenv("GOOGLE_DRIVE_LIBRARY_FOLDER_ID", "")
+    get_settings.cache_clear()
+    clear_library_folder_cache()
+    yield
+    get_settings.cache_clear()
+    clear_library_folder_cache()
+
+
+@pytest.fixture(autouse=True)
 def stub_local_voice_output(monkeypatch: pytest.MonkeyPatch) -> None:
     """Never play TTS on the host speaker during tests (default mode is both)."""
     from app.voice.output import get_voice_output
