@@ -82,18 +82,18 @@ def isolate_api_auth(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def disable_drive_library_folder_scope(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep Drive API tests offline unless a case enables library folder scoping."""
-    from app.config import get_settings
-    from app.integrations.google_drive.listing import clear_library_folder_cache
+def bypass_nano_drive_library_checks(
+    monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
+) -> None:
+    """Keep most Drive API tests offline; folder scoping tests opt out via marker."""
+    if request.node.get_closest_marker("drive_library_folder"):
+        return
 
-    monkeypatch.setenv("GOOGLE_DRIVE_LIBRARY_FOLDER_NAME", "")
-    monkeypatch.setenv("GOOGLE_DRIVE_LIBRARY_FOLDER_ID", "")
-    get_settings.cache_clear()
-    clear_library_folder_cache()
-    yield
-    get_settings.cache_clear()
-    clear_library_folder_cache()
+    monkeypatch.setattr(
+        "app.api.drive.assert_file_in_library_folder",
+        lambda _file_id: None,
+    )
 
 
 @pytest.fixture(autouse=True)

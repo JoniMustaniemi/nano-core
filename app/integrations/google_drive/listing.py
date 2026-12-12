@@ -5,7 +5,6 @@ from typing import Any
 
 from googleapiclient.errors import HttpError
 
-from app.config import get_settings
 from app.integrations.google_drive.auth import get_drive_service
 from app.integrations.google_drive.client import GoogleDriveNotFoundError, _raise_for_http_error
 
@@ -48,36 +47,20 @@ _SELECTABLE_FILES_MIME_QUERY = (
 )
 
 _FOLDER_MIME = "application/vnd.google-apps.folder"
+NANO_LIBRARY_FOLDER_NAME = "Nano"
 
 
 def _escape_drive_query_literal(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-def _library_folder_settings() -> tuple[str, str]:
-    settings = get_settings()
-    return (
-        settings.google_drive_library_folder_id.strip(),
-        settings.google_drive_library_folder_name.strip(),
-    )
-
-
 @lru_cache
-def _configured_library_folder_id() -> str | None:
+def _configured_library_folder_id() -> str:
     """
-    Resolve the Drive folder ID for the selectable library.
-
-    Returns:
-        Folder ID when library scoping is enabled, else None (list entire Drive).
+    Resolve the Drive folder ID for the fixed ``Nano`` library folder.
     """
-    folder_id, folder_name = _library_folder_settings()
-    if folder_id:
-        return folder_id
-    if not folder_name:
-        return None
-
     service = get_drive_service()
-    escaped = _escape_drive_query_literal(folder_name)
+    escaped = _escape_drive_query_literal(NANO_LIBRARY_FOLDER_NAME)
     query = f"mimeType='{_FOLDER_MIME}' and name='{escaped}' and trashed=false"
     try:
         result = (
@@ -99,7 +82,7 @@ def _configured_library_folder_id() -> str | None:
     files_raw = result.get("files") if isinstance(result, dict) else None
     if not isinstance(files_raw, list) or not files_raw:
         raise GoogleDriveLibraryFolderNotFoundError(
-            f"Google Drive folder '{folder_name}' was not found. "
+            f"Google Drive folder '{NANO_LIBRARY_FOLDER_NAME}' was not found. "
             f"Create a folder with that name and add files Nano should read."
         )
 
@@ -110,13 +93,13 @@ def _configured_library_folder_id() -> str | None:
                 return resolved.strip()
 
     raise GoogleDriveLibraryFolderNotFoundError(
-        f"Google Drive folder '{folder_name}' was not found. "
+        f"Google Drive folder '{NANO_LIBRARY_FOLDER_NAME}' was not found. "
         f"Create a folder with that name and add files Nano should read."
     )
 
 
-def library_folder_id() -> str | None:
-    """Return the configured library folder ID, if library scoping is enabled."""
+def library_folder_id() -> str:
+    """Return the Drive folder ID for the ``Nano`` library folder."""
     return _configured_library_folder_id()
 
 
@@ -128,16 +111,12 @@ def clear_library_folder_cache() -> None:
 def _selectable_files_query() -> str:
     mime_query = f"({_SELECTABLE_FILES_MIME_QUERY})"
     folder_id = library_folder_id()
-    if not folder_id:
-        return mime_query
     return f"'{folder_id}' in parents and trashed=false and {mime_query}"
 
 
 def assert_file_in_library_folder(file_id: str) -> None:
-    """Raise if library scoping is on and the file is not a direct child of that folder."""
+    """Raise if the file is not a direct child of the ``Nano`` library folder."""
     folder_id = library_folder_id()
-    if not folder_id:
-        return
 
     service = get_drive_service()
     try:
@@ -166,9 +145,8 @@ def assert_file_in_library_folder(file_id: str) -> None:
     if folder_id in parents:
         return
 
-    folder_name = _library_folder_settings()[1] or "Nano"
     raise GoogleDriveFileNotInLibraryFolderError(
-        f"That file is not in the '{folder_name}' folder on Google Drive. "
+        f"That file is not in the '{NANO_LIBRARY_FOLDER_NAME}' folder on Google Drive. "
         f"Move it there or pick a file from the library list."
     )
 
