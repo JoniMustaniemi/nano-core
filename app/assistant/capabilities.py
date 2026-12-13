@@ -63,6 +63,10 @@ _CAPABILITY_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("get_current_weather",),
     ),
     (
+        "Home",
+        ("turn_room_light_on", "turn_room_light_off", "set_room_light"),
+    ),
+    (
         "Google Drive",
         ("read_google_drive_file",),
     ),
