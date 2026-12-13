@@ -45,8 +45,8 @@ Nano knows your location, it reports current weather conditions from Open-Meteo.
 ### Room light (optional)
 
 When `AWOX_BRIDGE_ENABLED` is set, Nano can turn your EGLO/AwoX room light on or off
-and adjust brightness or warm/cool white via the local **awox-mesh** bridge on the Pi.
-See [deploy/awox-light.md](deploy/awox-light.md).
+and adjust brightness or warm/cool white via the local **awox-mesh** bridge on the Pi
+(port **8087**; see `.env.example`).
 
 ### Memory and files
 

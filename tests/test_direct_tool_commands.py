@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+from app.assistant.direct_tool_commands import (
+    parse_set_room_light_args,
+    resolve_direct_tool,
+)
+from app.tools.registry import get_tool
+
+
+def test_parse_set_room_light_args_brightness_from_ui_message() -> None:
+    args = parse_set_room_light_args("Set the room light to 50% brightness")
+    assert args == {"brightness": 50}
+
+
+def test_parse_set_room_light_args_warmth_and_brightness() -> None:
+    args = parse_set_room_light_args("Set the room light warmth 30 and brightness 70%")
+    assert args["warmth"] == 30
+    assert args["brightness"] == 70
+
+
+def test_parse_set_room_light_args_cool_white() -> None:
+    args = parse_set_room_light_args("Set the cool white room light to 40%")
+    assert args["warmth"] == 0
+    assert args["brightness"] == 40
+
+
+def test_resolve_direct_tool_command_source() -> None:
+    resolved = resolve_direct_tool(
+        message="ignored",
+        source="command",
+        tool_id="turn_room_light_off",
+        arguments=None,
+    )
+    assert resolved is not None
+    assert resolved.tool_name == "turn_room_light_off"
+    assert resolved.args == {}
+
+
+def test_resolve_direct_tool_command_arguments_clamped() -> None:
+    resolved = resolve_direct_tool(
+        message="slider",
+        source="command",
+        tool_id="set_room_light",
+        arguments={"brightness": 150, "warmth": -5},
+    )
+    assert resolved is not None
+    assert resolved.tool_name == "set_room_light"
+    assert resolved.args == {"brightness": 100, "warmth": 0}
+
+
+def test_resolve_direct_tool_exact_ui_message() -> None:
+    tool = get_tool("turn_room_light_on")
+    assert tool is not None
+    resolved = resolve_direct_tool(message=tool.ui_message or "", source=None, tool_id=None)
+    assert resolved is not None
+    assert resolved.tool_name == "turn_room_light_on"
+
+
+def test_resolve_direct_tool_phrase_off() -> None:
+    resolved = resolve_direct_tool(message="Turn off the light", source=None, tool_id=None)
+    assert resolved is not None
+    assert resolved.tool_name == "turn_room_light_off"
+
+
+def test_resolve_direct_tool_rejects_unknown_command_tool() -> None:
+    resolved = resolve_direct_tool(
+        message="hello",
+        source="command",
+        tool_id="check_health",
+        arguments=None,
+    )
+    assert resolved is None

@@ -118,7 +118,7 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 
 | Route | Notes |
 |-------|-------|
-| `POST /api/chat` | Agent or chat mode |
+| `POST /api/chat` | Agent or chat mode; optional `source: "command"`, `tool_id`, and `arguments` for Home light fast path (no LLM) |
 | `GET /api/chat/wake` | Wake acknowledgement |
 | `GET /api/health` | Aggregated health checks (public) |
 | `GET /api/status` | Activity state + UI copy constants (includes last reported `location`) |

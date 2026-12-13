@@ -151,6 +151,7 @@ def tool_result_source(
     conversation_id: str = "default",
     persist: bool = True,
     speak: bool = True,
+    skip_enrichment: bool = False,
 ) -> ResponseSource:
     """
     Build a tool result response source.
@@ -172,6 +173,7 @@ def tool_result_source(
         conversation_id=conversation_id,
         persist=persist,
         speak=speak,
+        skip_enrichment=skip_enrichment,
     )
 
 
@@ -183,6 +185,7 @@ def tool_error_source(
     conversation_id: str = "default",
     persist: bool = True,
     speak: bool = True,
+    skip_enrichment: bool = False,
 ) -> ResponseSource:
     """
     Build a tool error response source.
@@ -204,4 +207,5 @@ def tool_error_source(
         conversation_id=conversation_id,
         persist=persist,
         speak=speak,
+        skip_enrichment=skip_enrichment,
     )
