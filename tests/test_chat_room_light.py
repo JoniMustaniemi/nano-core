@@ -76,6 +76,34 @@ def test_chat_turn_room_light_on_without_llm(
     assert mock_post.call_args.args[0] == "http://127.0.0.1:8087/on"
 
 
+def test_chat_turn_room_light_off_command_source(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={
+            "message": "Turn off the room light",
+            "mode": "agent",
+            "source": "command",
+            "tool_id": "turn_room_light_off",
+            "arguments": {},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["content"] == "The room light is off."
+    mock_post.assert_called_once()
+    assert mock_post.call_args.args[0] == "http://127.0.0.1:8087/off"
+
+
 def test_chat_room_light_command_source_with_arguments(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

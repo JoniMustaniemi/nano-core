@@ -1,4 +1,5 @@
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
@@ -31,6 +32,36 @@ router = APIRouter(tags=["chat"])
 _CHAT_ERROR_MESSAGE = "Something went wrong while I was working on that. Please try again."
 
 _drive_ask_flow = DriveAskFlow()
+
+_COMMAND_FIELDS = ("source", "tool_id", "arguments")
+
+
+def _chat_request_field(request: ChatRequest, name: str) -> Any:
+    """Read optional command fast-path fields without assuming an upgraded ChatRequest model."""
+    model_fields = getattr(type(request), "model_fields", None)
+    if isinstance(model_fields, dict) and name not in model_fields:
+        return None
+    return getattr(request, name, None)
+
+
+def _assistant_respond_kwargs(request: ChatRequest) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {"mode": request.mode}
+    for name in _COMMAND_FIELDS:
+        value = _chat_request_field(request, name)
+        if value is not None:
+            kwargs[name] = value
+    return kwargs
+
+
+def _assistant_respond(assistant: AssistantService, request: ChatRequest) -> ChatResponse:
+    kwargs = _assistant_respond_kwargs(request)
+    try:
+        return assistant.respond(request.message, **kwargs)
+    except TypeError:
+        trimmed = {"mode": kwargs.get("mode", "agent")}
+        if len(kwargs) > 1:
+            return assistant.respond(request.message, **trimmed)
+        raise
 
 
 def _try_drive_agent_chat(message: str) -> ChatResponse | None:
@@ -65,13 +96,7 @@ def chat(
         drive_reply = _try_drive_agent_chat(request.message)
         if drive_reply is not None:
             return drive_reply
-        return assistant.respond(
-            request.message,
-            mode=request.mode,
-            source=request.source,
-            tool_id=request.tool_id,
-            arguments=request.arguments,
-        )
+        return _assistant_respond(assistant, request)
     except Exception:
         logger.exception("Chat request failed for mode=%s", request.mode)
         activity.release_to_idle(source="api.chat")
