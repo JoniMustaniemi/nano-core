@@ -65,7 +65,13 @@ def chat(
         drive_reply = _try_drive_agent_chat(request.message)
         if drive_reply is not None:
             return drive_reply
-        return assistant.respond(request.message, mode=request.mode)
+        return assistant.respond(
+            request.message,
+            mode=request.mode,
+            source=request.source,
+            tool_id=request.tool_id,
+            arguments=request.arguments,
+        )
     except Exception:
         logger.exception("Chat request failed for mode=%s", request.mode)
         activity.release_to_idle(source="api.chat")

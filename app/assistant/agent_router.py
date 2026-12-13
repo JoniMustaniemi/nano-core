@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.assistant.direct_tool_commands import parse_set_room_light_args
 from app.assistant.pending import pending_interactions
 from app.assistant.rules import (
     is_ambiguous_singular_stopwatch_stop,
@@ -12,12 +13,15 @@ from app.assistant.rules import (
     is_health_check_request,
     is_identity_question,
     is_internal_note_list_request,
+    is_set_room_light_request,
     is_stopwatch_start_request,
     is_stopwatch_stop_request,
     is_system_analysis_request,
     is_timer_cancel_request,
     is_timer_start_request,
     is_timer_status_request,
+    is_turn_room_light_off_request,
+    is_turn_room_light_on_request,
     message_matches_any_tool_intent,
     needs_reboot_confirmation,
     needs_service_restart_confirmation,
@@ -73,11 +77,12 @@ class AgentRouter:
     9. Health check tool
     10. System analysis tool
     11. Internal note list tool
-    12. Direct answer without tools
-    13. Capabilities answer from tool catalog
-    14. Identity answer with dynamic context
-    15. Planner fallback when tool keywords match
-    16. Confused fast path when no tool keywords match
+    12. Room light on/off/set tools
+    13. Direct answer without tools
+    14. Capabilities answer from tool catalog
+    15. Identity answer with dynamic context
+    16. Planner fallback when tool keywords match
+    17. Confused fast path when no tool keywords match
     """
 
     def decide(
@@ -199,6 +204,19 @@ class AgentRouter:
 
         if is_internal_note_list_request(message):
             return RouteDecision(mode="tool", tool_name="list_internal_notes", tool_args={})
+
+        if is_turn_room_light_on_request(message):
+            return RouteDecision(mode="tool", tool_name="turn_room_light_on", tool_args={})
+
+        if is_turn_room_light_off_request(message):
+            return RouteDecision(mode="tool", tool_name="turn_room_light_off", tool_args={})
+
+        if is_set_room_light_request(message):
+            return RouteDecision(
+                mode="tool",
+                tool_name="set_room_light",
+                tool_args=parse_set_room_light_args(message),
+            )
 
         if is_capability_question(message):
             return RouteDecision(mode="capabilities")

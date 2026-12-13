@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from app.assistant.orchestrator import AgentOrchestrator
 from app.llm.schemas import ChatResponse
@@ -13,12 +13,23 @@ class AssistantService:
     def __init__(self, *, orchestrator: AgentOrchestrator | None = None) -> None:
         self.orchestrator = orchestrator or AgentOrchestrator()
 
-    def respond(self, message: str, mode: Literal["chat", "agent"] = "agent") -> ChatResponse:
+    def respond(
+        self,
+        message: str,
+        mode: Literal["chat", "agent"] = "agent",
+        *,
+        source: Literal["command"] | None = None,
+        tool_id: str | None = None,
+        arguments: dict[str, Any] | None = None,
+    ) -> ChatResponse:
         conversation_id = "chat-default" if mode == "chat" else "default"
         content, speak = self.orchestrator.respond(
             message,
             conversation_id=conversation_id,
             mode=mode,
+            source=source,
+            tool_id=tool_id,
+            arguments=arguments,
         )
         return ChatResponse(content=content, speak=speak)
 

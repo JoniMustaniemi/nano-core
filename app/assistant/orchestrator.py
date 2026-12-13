@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from app.assistant.agent_router import AgentRouter, RouteDecision
 from app.assistant.answer_executor import AnswerExecutor
+from app.assistant.direct_tool_commands import resolve_direct_tool
 from app.assistant.dispatch import InteractionDispatcher, RouteDispatcher
 from app.assistant.flows.chat import AgentChatFlow
 from app.assistant.flows.planner import AgentPlanner
@@ -98,6 +99,9 @@ class AgentOrchestrator:
         conversation_id: str = "default",
         *,
         mode: Literal["chat", "agent"] = "agent",
+        source: Literal["command"] | None = None,
+        tool_id: str | None = None,
+        arguments: dict[str, Any] | None = None,
     ) -> tuple[str, bool]:
         if mode == "chat":
             try:
@@ -118,13 +122,16 @@ class AgentOrchestrator:
                 limit=settings.chat_history_limit,
             )
             client = get_llm_client()
-            source = self._resolve_source(
+            response_source = self._resolve_source(
                 client=client,
                 message=message,
                 conversation_id=conversation_id,
                 history=history,
+                command_source=source,
+                tool_id=tool_id,
+                tool_arguments=arguments,
             )
-            return self._finalize(client=client, source=source)
+            return self._finalize(client=client, source=response_source)
         except Exception:
             activity.release_to_idle(source="assistant.orchestrator")
             raise
@@ -185,12 +192,28 @@ class AgentOrchestrator:
         message: str,
         conversation_id: str,
         history: list[Any],
+        command_source: Literal["command"] | None = None,
+        tool_id: str | None = None,
+        tool_arguments: dict[str, Any] | None = None,
     ) -> ResponseSource:
-        decision = self.router.decide(
-            message,
-            conversation_id=conversation_id,
-            history=history,
+        direct = resolve_direct_tool(
+            message=message,
+            source=command_source,
+            tool_id=tool_id,
+            arguments=tool_arguments,
         )
+        if direct is not None:
+            decision = RouteDecision(
+                mode="tool",
+                tool_name=direct.tool_name,
+                tool_args=direct.args,
+            )
+        else:
+            decision = self.router.decide(
+                message,
+                conversation_id=conversation_id,
+                history=history,
+            )
         ack_title, ack_detail = route_acknowledgment(
             mode=decision.mode,
             tool_name=decision.tool_name,

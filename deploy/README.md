@@ -49,11 +49,6 @@ curl --silent http://localhost:8000/hailo/v1/list
 curl --silent http://localhost:8080/api/health
 ```
 
-### Room light (awox-mesh)
-
-Optional BLE ceiling light control: bridge on **8087**, Nano on **8080**. See
-[awox-light.md](awox-light.md).
-
 ### Kernel updates
 
 If Hailo stops working after `apt full-upgrade`, rebuild the driver:

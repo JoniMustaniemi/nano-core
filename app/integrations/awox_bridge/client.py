@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 import httpx
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 _BRIDGE_DISABLED_MESSAGE = (
     "Room light control is not enabled. Set AWOX_BRIDGE_ENABLED=true in Nano's .env "
@@ -62,6 +66,7 @@ def post_bridge(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]
     """
     _require_enabled()
     url = f"{_base_url()}{path}"
+    started = time.perf_counter()
     try:
         response = httpx.post(
             url,
@@ -71,7 +76,21 @@ def post_bridge(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]
         )
         response.raise_for_status()
     except httpx.HTTPError as exc:
+        elapsed = time.perf_counter() - started
+        logger.warning(
+            "awox bridge POST %s failed after %.2fs: %s",
+            path,
+            elapsed,
+            exc,
+        )
         raise AwoxBridgeError(_BRIDGE_UNAVAILABLE_MESSAGE) from exc
+    elapsed = time.perf_counter() - started
+    logger.info(
+        "awox bridge POST %s -> %s in %.2fs",
+        path,
+        response.status_code,
+        elapsed,
+    )
 
     if not response.content:
         return {}
