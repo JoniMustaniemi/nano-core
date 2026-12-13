@@ -92,6 +92,15 @@ def chat(
     assistant: AssistantService = Depends(get_assistant_service),  # noqa: B008
 ) -> ChatResponse | JSONResponse:
     """Handle chat input and return a response."""
+    preview = request.message[:40]
+    if len(request.message) > 40:
+        preview = f"{preview}…"
+    logger.info(
+        "Chat accepted mode=%s message_len=%d preview=%r",
+        request.mode,
+        len(request.message),
+        preview,
+    )
     try:
         drive_reply = _try_drive_agent_chat(request.message)
         if drive_reply is not None:

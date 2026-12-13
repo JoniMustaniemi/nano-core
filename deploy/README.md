@@ -49,6 +49,16 @@ curl --silent http://localhost:8000/hailo/v1/list
 curl --silent http://localhost:8080/api/health
 ```
 
+### Correlating mobile UI with API traffic
+
+Uvicorn access lines and application logs from `nano-core` go to journald:
+
+```bash
+sudo journalctl -u nano-core -f
+```
+
+Successful chat submits also emit `Chat accepted` with `message_len` and a short preview. With the Cloudflare `/api` proxy, the logged client IP is Cloudflare egress, not the phone—match on timestamp during repro.
+
 ### Kernel updates
 
 If Hailo stops working after `apt full-upgrade`, rebuild the driver:
