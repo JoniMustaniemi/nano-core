@@ -193,6 +193,9 @@ _TOOL_ACTIVITY_TITLES: dict[str, str] = {
     "run_python": "I'm running code.",
     "start_timer": "I'm setting a timer.",
     "start_stopwatch": "I'm starting a stopwatch.",
+    "set_room_light": "I'm adjusting the room light.",
+    "turn_room_light_on": "I'm turning on the room light.",
+    "turn_room_light_off": "I'm turning off the room light.",
     "write_file": "I'm writing a file.",
 }
 
@@ -215,6 +218,9 @@ _TOOL_ACTIVITY_COMPLETED_TITLES: dict[str, str] = {
     "start_timer": "I set a timer.",
     "start_stopwatch": STOPWATCH_STARTED_MESSAGE,
     "stop_stopwatches": "I stopped the stopwatch.",
+    "set_room_light": "I adjusted the room light.",
+    "turn_room_light_on": "I turned on the room light.",
+    "turn_room_light_off": "I turned off the room light.",
     "write_file": "I wrote a file.",
 }
 

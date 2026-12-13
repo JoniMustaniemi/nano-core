@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     voice_playback_mode: Literal["local", "browser", "both"] = "both"
     weather_units: Literal["metric"] = "metric"
     weather_timeout_seconds: int = Field(default=10, ge=1)
+    awox_bridge_enabled: bool = False
+    awox_bridge_base_url: str = "http://127.0.0.1:8087"
+    awox_bridge_api_key: str = ""
+    awox_bridge_timeout_seconds: int = Field(default=30, ge=1)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

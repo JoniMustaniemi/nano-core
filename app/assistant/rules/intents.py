@@ -178,6 +178,69 @@ def should_answer_without_tools(message: str) -> bool:
     return any(trigger in lowered for trigger in DIRECT_ANSWER_TRIGGERS)
 
 
+_ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?"
+
+
+def is_turn_room_light_on_request(message: str) -> bool:
+    """
+    Return whether the user wants the room BLE light turned on.
+
+    Args:
+        message: User message or prompt text.
+
+    Returns:
+        True when the message is an explicit on request, not incidental mention of lights.
+    """
+    lowered = " ".join(message.lower().split())
+    patterns = (
+        rf"\bturn\s+on\s+{_ROOM_LIGHT_FIXTURE}\b",
+        r"\blights?\s+on\b",
+    )
+    return any(re.search(pattern, lowered) for pattern in patterns)
+
+
+def is_turn_room_light_off_request(message: str) -> bool:
+    """
+    Return whether the user wants the room BLE light turned off.
+
+    Args:
+        message: User message or prompt text.
+
+    Returns:
+        True when the message is an explicit off request.
+    """
+    lowered = " ".join(message.lower().split())
+    patterns = (
+        rf"\bturn\s+off\s+{_ROOM_LIGHT_FIXTURE}\b",
+        r"\blights?\s+off\b",
+    )
+    return any(re.search(pattern, lowered) for pattern in patterns)
+
+
+def is_set_room_light_request(message: str) -> bool:
+    """
+    Return whether the user wants to dim or change white tone on the room light.
+
+    Args:
+        message: User message or prompt text.
+
+    Returns:
+        True when the message adjusts the room light, not e.g. a story about a status light.
+    """
+    lowered = " ".join(message.lower().split())
+    if not re.search(rf"\b{_ROOM_LIGHT_FIXTURE}\b", lowered):
+        return False
+    control_patterns = (
+        rf"\bset\s+{_ROOM_LIGHT_FIXTURE}\b",
+        r"\b(?:dim|brighten)\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\b",
+        r"\b(?:room\s+)?(?:light|lamp)\s+(?:to\s+)?\d+\s*%",
+        r"\b\d+\s*%\s*brightness\b",
+        r"\b(?:warm|cool)(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b",
+        r"\b(?:warmth|brightness)\b",
+    )
+    return any(re.search(pattern, lowered) for pattern in control_patterns)
+
+
 def is_health_check_request(message: str) -> bool:
     """
     Return whether health check request.
@@ -303,6 +366,12 @@ def tool_matches_request(message: str, tool_name: str) -> bool:
         return extract_drive_file_reference(message) is not None or any(
             keyword in lowered for keyword in rule.keywords
         )
+    if tool_name == "turn_room_light_on":
+        return is_turn_room_light_on_request(message)
+    if tool_name == "turn_room_light_off":
+        return is_turn_room_light_off_request(message)
+    if tool_name == "set_room_light":
+        return is_set_room_light_request(message)
     return any(keyword in lowered for keyword in rule.keywords)
 
 

@@ -42,6 +42,12 @@ Google authorization, Nano can read Google Drive files by link or file ID (read-
 OAuth grants account-wide read access, but Nano only fetches files you ask for). When
 Nano knows your location, it reports current weather conditions from Open-Meteo.
 
+### Room light (optional)
+
+When `AWOX_BRIDGE_ENABLED` is set, Nano can turn your EGLO/AwoX room light on or off
+and adjust brightness or warm/cool white via the local **awox-mesh** bridge on the Pi.
+See [deploy/awox-light.md](deploy/awox-light.md).
+
 ### Memory and files
 
 Nano remembers your chat history and can list persisted internal notes through the agent
