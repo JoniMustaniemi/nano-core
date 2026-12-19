@@ -60,6 +60,8 @@ def _convert_with_ffmpeg(audio_bytes: bytes) -> bytes | None:
                 "-y",
                 "-i",
                 input_path,
+                "-af",
+                "highpass=f=100,lowpass=f=7000",
                 "-ac",
                 "1",
                 "-ar",
