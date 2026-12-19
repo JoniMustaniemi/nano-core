@@ -47,7 +47,8 @@ class VoskSpeechToText:
         pcm_bytes = _wav_pcm_bytes(wav_bytes)
         recognizer = KaldiRecognizer(self._get_model(), sample_rate)
         recognizer.SetWords(False)
-        recognizer.AcceptWaveform(pcm_bytes)
+        for offset in range(0, len(pcm_bytes), 8000):
+            recognizer.AcceptWaveform(pcm_bytes[offset : offset + 8000])
         import json
 
         result = json.loads(recognizer.FinalResult())
