@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import io
+import struct
 import wave
+from functools import lru_cache
+from pathlib import Path
 from typing import Protocol
 
 
@@ -68,6 +71,7 @@ def _wav_pcm_bytes(wav_bytes: bytes) -> bytes:
         return wav_file.readframes(wav_file.getnframes())
 
 
+@lru_cache(maxsize=1)
 def get_stt_backend() -> SpeechToTextBackend:
     from app.config import get_settings
 
@@ -75,6 +79,42 @@ def get_stt_backend() -> SpeechToTextBackend:
     if settings.stt_backend == "vosk":
         return VoskSpeechToText(settings.stt_model_path)
     raise SpeechToTextError(f"Unsupported STT backend: {settings.stt_backend}")
+
+
+def _minimal_silence_wav(*, sample_rate: int = 16000, frame_count: int = 1600) -> bytes:
+    """Build a short silent WAV for STT warm-up."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(sample_rate)
+        wav_file.writeframes(struct.pack(f"<{frame_count}h", *([0] * frame_count)))
+    return buffer.getvalue()
+
+
+def warm_stt() -> bool:
+    """
+    Load the STT backend once at process start.
+
+    Returns:
+        True when the backend was warmed successfully, False when skipped or unavailable.
+    """
+    from app.config import get_settings
+
+    settings = get_settings()
+    if settings.stt_backend != "vosk":
+        return False
+    model_path = Path(settings.stt_model_path)
+    if not model_path.is_dir():
+        return False
+    try:
+        backend = get_stt_backend()
+        backend.transcribe_wav(_minimal_silence_wav())
+    except SpeechToTextError as exc:
+        if "No speech detected" in str(exc):
+            return True
+        return False
+    return True
 
 
 def transcribe_audio(wav_bytes: bytes) -> str:

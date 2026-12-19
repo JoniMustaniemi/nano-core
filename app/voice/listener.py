@@ -80,8 +80,12 @@ def _listener_loop() -> None:
 
 
 def _contains_wake_phrase(transcript: str) -> bool:
+    from app.voice.wake_normalize import detect_wake_phrase
+
+    if detect_wake_phrase(transcript):
+        return True
     wake_phrase = get_settings().voice_wake_phrase.strip().lower()
-    return wake_phrase in transcript
+    return wake_phrase in transcript.lower()
 
 
 def _extract_command(transcript: str) -> str:
