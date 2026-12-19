@@ -46,7 +46,8 @@ Nano knows your location, it reports current weather conditions from Open-Meteo.
 
 When `AWOX_BRIDGE_ENABLED` is set, Nano can turn your EGLO/AwoX room light on or off
 and adjust brightness or warm/cool white via the local **awox-mesh** bridge on the Pi
-(port **8087**; see `.env.example`).
+(port **8087**; see `.env.example`). Successful room-light tool runs may include optional
+`room_light` on `POST /api/chat` responses so nano-ui can sync Home brightness/warmth sliders.
 
 ### Memory and files
 
@@ -96,7 +97,14 @@ flowchart LR
     Client[Client] -->|REST and SSE| NanoAPI[Nano API on Pi]
 ```
 
-[**nano-ui**](../nano-ui) is a browser interface you can connect to Nano.
+**Nano project** (clients and related repos)
+
+| Project | What it is |
+|---------|------------|
+| [**Nano Core**](https://github.com/JoniMustaniemi/nano-core) | **This repo.** Assistant on the Raspberry Pi. |
+| [**Nano UI**](https://github.com/JoniMustaniemi/nano-ui) | Browser front end (REST + SSE). |
+| [**Nano Watch**](https://github.com/JoniMustaniemi/nano-watch-companion) | Windows tray display rules; optional forward to Core. |
+| [**Nano SailfishOS**](https://github.com/JoniMustaniemi/nano-sailfishOS) | Thin Android text client for Commodore Callback 8020 (no browser). |
 
 For the full HTTP API, architecture, and project layout, see
 [docs/README.md](docs/README.md).

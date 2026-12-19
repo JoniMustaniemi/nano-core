@@ -6,10 +6,23 @@ from typing import Any
 from app.assistant.direct_tool_commands import ROOM_LIGHT_FAST_PATH_TOOLS
 from app.assistant.response_source import ResponseSource, tool_error_source, tool_result_source
 from app.assistant.tool_runner import ToolRunner
+from app.llm.schemas import RoomLightUiState
 from app.runtime.activity import activity
+from app.runtime.room_light_ui_state import record_room_light_tool_success
 from app.runtime.status_copy import failed_tool_title, ran_tool_title
 
 _SILENT_TOOL_NAMES = frozenset({"rename_timer", "rename_stopwatch"})
+
+
+def _room_light_tool_applied(tool_name: str, content: str) -> bool:
+    normalized = " ".join(str(content or "").strip().lower().split())
+    if tool_name == "turn_room_light_on":
+        return normalized == "the room light is on."
+    if tool_name == "turn_room_light_off":
+        return normalized == "the room light is off."
+    if tool_name == "set_room_light":
+        return normalized.startswith("adjusted the room light")
+    return False
 
 
 class ToolExecutor:
@@ -66,6 +79,13 @@ class ToolExecutor:
             or (tool_name == "stop_stopwatches" and tool_args.get("stopwatch_id") not in (None, ""))
         )
         skip_enrichment = tool_name in ROOM_LIGHT_FAST_PATH_TOOLS
+        room_light: RoomLightUiState | None = None
+        if (
+            result.ok
+            and tool_name in ROOM_LIGHT_FAST_PATH_TOOLS
+            and _room_light_tool_applied(tool_name, result.content)
+        ):
+            room_light = record_room_light_tool_success(tool_name, tool_args)
         if result.ok:
             return tool_result_source(
                 user_message=user_message,
@@ -75,6 +95,7 @@ class ToolExecutor:
                 persist=not silent,
                 speak=not silent,
                 skip_enrichment=skip_enrichment,
+                room_light=room_light,
             )
         error_facts = _silent_tool_error_facts(result.content) if silent else result.content
         return tool_error_source(

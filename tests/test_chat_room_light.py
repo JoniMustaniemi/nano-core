@@ -48,8 +48,10 @@ def test_chat_turn_room_light_off_without_llm(
     )
 
     assert response.status_code == 200
-    assert response.json()["content"] == "The room light is off."
-    assert response.json()["speak"] is True
+    payload = response.json()
+    assert payload["content"] == "The room light is off."
+    assert payload["speak"] is True
+    assert payload["room_light"] == {"on": False, "brightness": None, "warmth": None}
     mock_post.assert_called_once()
     assert mock_post.call_args.args[0] == "http://127.0.0.1:8087/off"
 
@@ -127,7 +129,13 @@ def test_chat_room_light_command_source_with_arguments(
     )
 
     assert response.status_code == 200
-    assert "brightness 30%" in response.json()["content"].lower()
+    payload = response.json()
+    assert "brightness 30%" in payload["content"].lower()
+    assert payload["room_light"] == {
+        "on": True,
+        "brightness": 30,
+        "warmth": None,
+    }
     mock_post.assert_called_once()
     assert mock_post.call_args.kwargs["json"] == {"percent": 30}
 
@@ -167,5 +175,7 @@ def test_chat_room_light_disabled_bridge_message(
     )
 
     assert response.status_code == 200
-    assert "not enabled" in response.json()["content"].lower()
+    payload = response.json()
+    assert "not enabled" in payload["content"].lower()
+    assert payload.get("room_light") is None
     get_settings.cache_clear()

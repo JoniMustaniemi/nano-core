@@ -27,6 +27,7 @@ from app.assistant.tool_runner import ToolRunner
 from app.config import get_settings
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
+from app.llm.schemas import RoomLightUiState
 from app.memory import repository
 from app.runtime import activity
 from app.runtime.status_copy import (
@@ -102,7 +103,7 @@ class AgentOrchestrator:
         source: Literal["command"] | None = None,
         tool_id: str | None = None,
         arguments: dict[str, Any] | None = None,
-    ) -> tuple[str, bool]:
+    ) -> tuple[str, bool, RoomLightUiState | None]:
         if mode == "chat":
             try:
                 return self._respond_chat(message, conversation_id=conversation_id)
@@ -136,7 +137,9 @@ class AgentOrchestrator:
             activity.release_to_idle(source="assistant.orchestrator")
             raise
 
-    def _respond_chat(self, message: str, *, conversation_id: str) -> tuple[str, bool]:
+    def _respond_chat(
+        self, message: str, *, conversation_id: str
+    ) -> tuple[str, bool, RoomLightUiState | None]:
         settings = get_settings()
         user_activity.touch()
         activity.working(
@@ -175,14 +178,11 @@ class AgentOrchestrator:
                 conversation_id=conversation_id,
                 history=history,
             )
-        return finalize_response(
-            client,
-            source,
-            composer=self.composer,
-            standby_source="assistant.chat",
-        )
+        return self._finalize(client=client, source=source, standby_source="assistant.chat")
 
-    def compose_and_persist(self, *, client: LLMClient, source: ResponseSource) -> tuple[str, bool]:
+    def compose_and_persist(
+        self, *, client: LLMClient, source: ResponseSource
+    ) -> tuple[str, bool, RoomLightUiState | None]:
         return self._finalize(client=client, source=source)
 
     def _resolve_source(
@@ -282,10 +282,17 @@ class AgentOrchestrator:
             messages=messages,
         )
 
-    def _finalize(self, *, client: LLMClient, source: ResponseSource) -> tuple[str, bool]:
-        return finalize_response(
+    def _finalize(
+        self,
+        *,
+        client: LLMClient,
+        source: ResponseSource,
+        standby_source: str = "assistant.orchestrator",
+    ) -> tuple[str, bool, RoomLightUiState | None]:
+        content, speak = finalize_response(
             client,
             source,
             composer=self.composer,
-            standby_source="assistant.orchestrator",
+            standby_source=standby_source,
         )
+        return content, speak, source.room_light

@@ -11,6 +11,13 @@ class ChatRequest(BaseModel):
     arguments: dict[str, Any] | None = None
 
 
+class RoomLightUiState(BaseModel):
+    on: bool | None = None
+    brightness: int | None = Field(default=None, ge=0, le=100)
+    warmth: int | None = Field(default=None, ge=0, le=100)
+
+
 class ChatResponse(BaseModel):
     content: str
     speak: bool = True
+    room_light: RoomLightUiState | None = None
