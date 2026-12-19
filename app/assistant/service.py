@@ -23,7 +23,7 @@ class AssistantService:
         arguments: dict[str, Any] | None = None,
     ) -> ChatResponse:
         conversation_id = "chat-default" if mode == "chat" else "default"
-        content, speak = self.orchestrator.respond(
+        content, speak, room_light = self.orchestrator.respond(
             message,
             conversation_id=conversation_id,
             mode=mode,
@@ -31,7 +31,7 @@ class AssistantService:
             tool_id=tool_id,
             arguments=arguments,
         )
-        return ChatResponse(content=content, speak=speak)
+        return ChatResponse(content=content, speak=speak, room_light=room_light)
 
     def wake_response(self) -> ChatResponse:
         user_activity.touch()

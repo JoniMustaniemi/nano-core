@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from app.llm.schemas import RoomLightUiState
 from app.runtime.status_copy import choose_confused_response
 
 ResponseKind = Literal["answer", "tool_result", "tool_error", "follow_up", "confirmation"]
@@ -31,6 +32,7 @@ class ResponseSource:
     speak: bool = True
     skip_enrichment: bool = False
     confirmation_action: ConfirmationAction | None = None
+    room_light: RoomLightUiState | None = None
 
 
 def answer_source(
@@ -152,6 +154,7 @@ def tool_result_source(
     persist: bool = True,
     speak: bool = True,
     skip_enrichment: bool = False,
+    room_light: RoomLightUiState | None = None,
 ) -> ResponseSource:
     """
     Build a tool result response source.
@@ -174,6 +177,7 @@ def tool_result_source(
         persist=persist,
         speak=speak,
         skip_enrichment=skip_enrichment,
+        room_light=room_light,
     )
 
 
