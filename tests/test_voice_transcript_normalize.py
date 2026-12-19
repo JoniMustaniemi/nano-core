@@ -27,6 +27,19 @@ def test_normalize_worth_warmth_level() -> None:
     assert normalize_voice_command("worth 55") == "warmth 55"
 
 
+def test_normalize_walmart_as_warmer() -> None:
+    assert normalize_voice_command("walmarts 20") == "warmer 20"
+    assert normalize_voice_command("wal mart 30") == "warmer 30"
+    assert normalize_voice_command("warmmer") == "warmer"
+    assert normalize_voice_command("wormer 15") == "warmer 15"
+    assert normalize_voice_command("warner 20") == "warmer 20"
+    assert normalize_voice_command("watermel 25") == "warmer 25"
+
+
+def test_normalize_coaler_as_cooler() -> None:
+    assert normalize_voice_command("coaler 40") == "cooler 40"
+
+
 def test_skips_unrelated_satellite_topic() -> None:
     raw = "tell me about satellites in orbit"
     assert normalize_voice_command(raw) == raw
