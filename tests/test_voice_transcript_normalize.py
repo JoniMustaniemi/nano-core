@@ -34,6 +34,11 @@ def test_normalize_walmart_as_warmer() -> None:
     assert normalize_voice_command("wormer 15") == "warmer 15"
     assert normalize_voice_command("warner 20") == "warmer 20"
     assert normalize_voice_command("watermel 25") == "warmer 25"
+    assert normalize_voice_command("farmer 20") == "warmer 20"
+    assert normalize_voice_command("former 30") == "warmer 30"
+    assert normalize_voice_command("Burma 15") == "warmer 15"
+    assert normalize_voice_command("Baltimore 25") == "warmer 25"
+    assert normalize_voice_command("Larimer 40") == "warmer 40"
 
 
 def test_normalize_coaler_as_cooler() -> None:

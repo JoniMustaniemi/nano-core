@@ -56,6 +56,8 @@ def test_parse_set_room_light_args_walmart_stt_as_warmer() -> None:
 def test_parse_set_room_light_args_warner_watermel_stt_as_warmer() -> None:
     assert parse_set_room_light_args("warner 20") == {"warmth": 20}
     assert parse_set_room_light_args("watermel 30") == {"warmth": 30}
+    assert parse_set_room_light_args("farmer 20") == {"warmth": 20}
+    assert parse_set_room_light_args("Baltimore 25") == {"warmth": 25}
     assert parse_set_room_light_args("wal mart 30") == {"warmth": 30}
     assert parse_set_room_light_args("cooler, 20") == {"warmth": 20}
     assert parse_set_room_light_args("cooler at 20") == {"warmth": 20}
