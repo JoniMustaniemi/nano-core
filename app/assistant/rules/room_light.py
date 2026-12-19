@@ -36,11 +36,22 @@ def parse_light_level_args(message: str) -> dict[str, int]:
     lowered = " ".join(message.lower().split())
     args: dict[str, int] = {}
 
-    warmth_match = re.search(r"\bwarmth\s+(\d{1,3})\s*%?", lowered)
-    if warmth_match is not None:
-        clamped = _clamp_percent(int(warmth_match.group(1)))
-        if clamped is not None:
-            args["warmth"] = clamped
+    warmth_numeric_patterns = (
+        r"\bwarmth\s+(?:to\s+)?(\d{1,3})\s*%?",
+        r"\b(\d{1,3})\s*%\s*warmth\b",
+        r"\bwarm(?:er)?\s+(?:to\s+)?(\d{1,3})\s*%?",
+        r"\bcool(?:er)?\s+(?:to\s+)?(\d{1,3})\s*%?",
+        r"\b(\d{1,3})\s*%\s*(?:warm|cool)\b",
+        r"\btone\s+(?:to\s+)?(\d{1,3})\s*%?",
+        r"\bwarm\s+white\s+(?:to\s+)?(\d{1,3})\s*%?",
+    )
+    for pattern in warmth_numeric_patterns:
+        match = re.search(pattern, lowered)
+        if match is not None:
+            clamped = _clamp_percent(int(match.group(1)))
+            if clamped is not None:
+                args["warmth"] = clamped
+            break
 
     brightness_patterns = (
         r"\b(\d{1,3})\s*%\s*brightness\b",

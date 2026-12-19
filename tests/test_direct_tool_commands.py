@@ -40,6 +40,31 @@ def test_parse_set_room_light_args_orphan_cooler() -> None:
     assert args == {"warmth": 0}
 
 
+def test_parse_set_room_light_args_warmer_with_level() -> None:
+    args = parse_set_room_light_args("warmer 20")
+    assert args == {"warmth": 20}
+
+
+def test_parse_set_room_light_args_cool_with_level() -> None:
+    args = parse_set_room_light_args("cool 50")
+    assert args == {"warmth": 50}
+
+
+def test_parse_set_room_light_args_warm_with_level() -> None:
+    args = parse_set_room_light_args("warm 40")
+    assert args == {"warmth": 40}
+
+
+def test_parse_set_room_light_args_percent_warmth() -> None:
+    args = parse_set_room_light_args("50% warmth")
+    assert args == {"warmth": 50}
+
+
+def test_parse_set_room_light_args_orphan_warmer_still_max() -> None:
+    args = parse_set_room_light_args("warmer")
+    assert args == {"warmth": 100}
+
+
 def test_is_set_room_light_request_rejects_generic_brightness() -> None:
     assert is_set_room_light_request("What is brightness?") is False
 
