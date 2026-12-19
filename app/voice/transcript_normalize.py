@@ -5,7 +5,8 @@ import re
 _HOME_COMMAND_HINT = re.compile(
     r"\b(?:"
     r"brightness|warmth|dim|brighter|cooler|coolness|warmer|cool|warm|tone|"
-    r"on|off|percent|light|lamp|room|ceiling|worm|worth|walmarts?|warmmer|wormer|warners?|watermels?|coalers?|coulers?|"
+    r"on|off|percent|light|lamp|room|ceiling|worm|worth|walmarts?|warmmer|wormer|warners?|watermels?|"
+    r"farmers?|formers?|burma|baltimore|larimer|coalers?|coulers?|"
     r"\d{1,3}"
     r")\b",
     re.IGNORECASE,
@@ -23,6 +24,11 @@ _WARMTH_STT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bwarm\s+ers?\b"), "warmer"),
     (re.compile(r"\bwarners?\b"), "warmer"),
     (re.compile(r"\bwatermels?\b"), "warmer"),
+    (re.compile(r"\bfarmers?\b"), "warmer"),
+    (re.compile(r"\bformers?\b"), "warmer"),
+    (re.compile(r"\bburma\b"), "warmer"),
+    (re.compile(r"\bbaltimore\b"), "warmer"),
+    (re.compile(r"\blarimer\b"), "warmer"),
     (re.compile(r"\bcoalers?\b"), "cooler"),
     (re.compile(r"\bcoulers?\b"), "cooler"),
     (re.compile(r"\bcool\s+ers?\b"), "cooler"),
