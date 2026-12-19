@@ -41,3 +41,17 @@ def test_normalize_skips_long_command_like_i_dont_know_weather() -> None:
     phrase = "I don't know the weather today"
     assert normalize_wake_only_utterance(phrase) == phrase.lower()
     assert detect_wake_phrase(phrase) is False
+
+
+@pytest.mark.parametrize(
+    "heard",
+    [
+        "hmm i dunno",
+        "well um hmm oh i dunno",
+        "i dun no",
+        "i donno",
+    ],
+)
+def test_normalize_wake_maps_phonetic_suffix_in_longer_idle_clip(heard: str) -> None:
+    assert normalize_wake_only_utterance(heard) == "hey nano"
+    assert detect_wake_phrase(heard) is True

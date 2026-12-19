@@ -35,6 +35,10 @@ _WAKE_COMMAND_HINT = re.compile(
 
 _WAKE_PHONETIC_EXACT: dict[str, str] = {
     "i dunno": "hey nano",
+    "i dun no": "hey nano",
+    "i donno": "hey nano",
+    "i done no": "hey nano",
+    "a dunno": "hey nano",
     "i don't know": "hey nano",
     "i dont know": "hey nano",
     "i know": "hey nano",
@@ -63,6 +67,31 @@ _WAKE_PHONETIC_EXACT: dict[str, str] = {
 }
 
 
+def _apply_wake_phonetic_exact(normalized: str) -> str | None:
+    if normalized in _WAKE_PHONETIC_EXACT:
+        return _WAKE_PHONETIC_EXACT[normalized]
+    if re.fullmatch(r"hey\s+no\s+no", normalized):
+        return "hey nano"
+    if re.fullmatch(r"(?:hey|hay|hi|he|eh|a|ate|eight)\s+nano", normalized):
+        return "hey nano"
+    return None
+
+
+def _map_wake_phonetic_suffixes(normalized: str) -> str | None:
+    words = normalized.split()
+    if not words:
+        return None
+    max_suffix = min(5, len(words))
+    for size in range(max_suffix, 0, -1):
+        suffix = " ".join(words[-size:])
+        if len(suffix.split()) > 5 or _WAKE_COMMAND_HINT.search(suffix):
+            continue
+        mapped = _apply_wake_phonetic_exact(suffix)
+        if mapped:
+            return mapped
+    return None
+
+
 def normalize_wake_only_utterance(text: str, *, armed: bool = False) -> str:
     if armed:
         return " ".join(str(text or "").strip().split())
@@ -70,16 +99,14 @@ def normalize_wake_only_utterance(text: str, *, armed: bool = False) -> str:
     if not normalized:
         return ""
     normalized = re.sub(r"[,.!?;:]+", " ", normalized)
+    normalized = re.sub(r"[\u2018\u2019]", "'", normalized)
     normalized = re.sub(r"\s+", " ", normalized).strip()
     if len(normalized.split()) > 5 or _WAKE_COMMAND_HINT.search(normalized):
-        return normalized
-    if normalized in _WAKE_PHONETIC_EXACT:
-        return _WAKE_PHONETIC_EXACT[normalized]
-    if re.fullmatch(r"hey\s+no\s+no", normalized):
-        return "hey nano"
-    if re.fullmatch(r"(?:hey|hay|hi|he|eh|a|ate|eight)\s+nano", normalized):
-        return "hey nano"
-    return normalized
+        return _map_wake_phonetic_suffixes(normalized) or normalized
+    mapped = _apply_wake_phonetic_exact(normalized)
+    if mapped:
+        return mapped
+    return _map_wake_phonetic_suffixes(normalized) or normalized
 
 
 def normalize_wake_transcript(text: str) -> str:
