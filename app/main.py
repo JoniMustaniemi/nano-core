@@ -16,6 +16,7 @@ from app.runtime.status_copy import BOOT_DETAIL, BOOT_SOURCE, BOOT_TITLE, choose
 from app.scheduler.jobs import register_jobs, scheduler
 from app.voice.listener import start_voice_listener, stop_voice_listener
 from app.voice.mode import get_voice_mode_enabled, init_voice_mode_from_settings
+from app.voice.stt import warm_stt
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     register_jobs()
     scheduler.start()
     init_voice_mode_from_settings()
+    warm_stt()
     if get_voice_mode_enabled():
         start_voice_listener()
     activity.log(
