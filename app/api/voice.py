@@ -14,6 +14,7 @@ from app.voice.mode import get_voice_mode_enabled, set_voice_mode_enabled
 from app.voice.protocol import VoiceOutput
 from app.voice.service import VoiceUnavailableError
 from app.voice.stt import SpeechToTextError, transcribe_audio
+from app.voice.transcript_normalize import normalize_voice_command
 from app.voice.volume import get_voice_volume, set_voice_volume
 
 router = APIRouter(prefix="/voice", tags=["voice"])
@@ -109,13 +110,17 @@ async def voice_command(
     except SpeechToTextError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    response = assistant.respond(transcript, mode="agent")
-    return {
+    normalized = normalize_voice_command(transcript)
+    response = assistant.respond(normalized, mode="agent")
+    result: dict[str, object] = {
         "transcript": transcript,
         "content": response.content,
         "speak": response.speak,
         "mode": "agent",
     }
+    if normalized != transcript.strip():
+        result["normalized_transcript"] = normalized
+    return result
 
 
 @router.post("")

@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 PendingKind = Literal[
     "timer_duration",
+    "light_target",
     "wipe_confirmation",
     "presence_check",
     "reboot_confirmation",

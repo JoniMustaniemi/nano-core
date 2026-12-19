@@ -140,6 +140,97 @@ def test_chat_room_light_command_source_with_arguments(
     assert mock_post.call_args.kwargs["json"] == {"percent": 30}
 
 
+def test_chat_orphan_brightness_without_light_word(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={"message": "brightness 100", "mode": "agent"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "brightness 100%" in payload["content"].lower()
+    assert payload["room_light"] == {"on": True, "brightness": 100, "warmth": None}
+    mock_post.assert_called_once()
+    assert mock_post.call_args.kwargs["json"] == {"percent": 100}
+
+
+def test_chat_orphan_warmth_without_light_word(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={"message": "warmth 40", "mode": "agent"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "warmth 40%" in payload["content"].lower()
+    assert payload["room_light"]["warmth"] == 40
+    mock_post.assert_called_once()
+    assert mock_post.call_args.args[0].endswith("/white")
+    assert mock_post.call_args.kwargs["json"] == {
+        "temperature": 40,
+        "brightness": 100,
+    }
+
+
+def test_chat_multi_fixture_disambiguation_then_select(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    from app.home.light_catalog import LightFixture, set_light_fixtures_for_tests
+
+    set_light_fixtures_for_tests(
+        (
+            LightFixture(id="room", label="room light", aliases=("room",)),
+            LightFixture(id="bedroom", label="bedroom lamp", aliases=("bedroom",)),
+        )
+    )
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    first = api_client.post(
+        "/api/chat",
+        json={"message": "brightness 60", "mode": "agent"},
+    )
+    assert first.status_code == 200
+    first_body = first.json()
+    assert "which light" in first_body["content"].lower()
+    mock_post.assert_not_called()
+
+    second = api_client.post(
+        "/api/chat",
+        json={"message": "room", "mode": "agent"},
+    )
+    assert second.status_code == 200
+    assert "brightness 60%" in second.json()["content"].lower()
+    mock_post.assert_called_once()
+
+    set_light_fixtures_for_tests(None)
+
+
 def test_agent_respond_voice_phrase_without_llm(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,

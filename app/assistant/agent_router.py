@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from app.assistant.direct_tool_commands import parse_set_room_light_args
 from app.assistant.pending import pending_interactions
 from app.assistant.rules import (
     is_ambiguous_singular_stopwatch_stop,
@@ -13,7 +12,6 @@ from app.assistant.rules import (
     is_health_check_request,
     is_identity_question,
     is_internal_note_list_request,
-    is_set_room_light_request,
     is_stopwatch_start_request,
     is_stopwatch_stop_request,
     is_system_analysis_request,
@@ -34,6 +32,7 @@ from app.assistant.rules import (
     parse_timer_rename_args,
     should_answer_without_tools,
 )
+from app.assistant.rules.room_light import is_set_room_light_request, plan_set_room_light_route
 from app.memory import repository
 
 
@@ -212,11 +211,7 @@ class AgentRouter:
             return RouteDecision(mode="tool", tool_name="turn_room_light_off", tool_args={})
 
         if is_set_room_light_request(message):
-            return RouteDecision(
-                mode="tool",
-                tool_name="set_room_light",
-                tool_args=parse_set_room_light_args(message),
-            )
+            return plan_set_room_light_route(message)
 
         if is_capability_question(message):
             return RouteDecision(mode="capabilities")

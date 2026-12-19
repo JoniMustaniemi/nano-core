@@ -5,6 +5,7 @@ from app.runtime.activity import activity
 from app.voice.output import get_voice_output
 from app.voice.protocol import VoiceOutput
 from app.voice.service import VoiceUnavailableError
+from app.voice.transcript_normalize import normalize_voice_command
 
 
 class VoiceCommandService:
@@ -26,7 +27,14 @@ class VoiceCommandService:
             pass
 
     def handle_command(self, message: str) -> None:
-        response = self.assistant.respond(message, mode="agent")
+        normalized = normalize_voice_command(message)
+        if normalized != message.strip():
+            activity.log(
+                title="Voice command normalized",
+                detail=f"{message.strip()!r} -> {normalized!r}",
+                source="voice.transcript",
+            )
+        response = self.assistant.respond(normalized, mode="agent")
         activity.log(title=response.content, detail=response.content, source="assistant.chat")
         if response.speak:
             try:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -9,6 +8,8 @@ from app.assistant.rules.intents import (
     is_turn_room_light_off_request,
     is_turn_room_light_on_request,
 )
+from app.assistant.rules.room_light import plan_set_room_light_route
+from app.home.light_catalog import LightTargetResolved, resolve_light_target
 from app.tools.registry import list_ui_tool_commands
 
 ROOM_LIGHT_FAST_PATH_TOOLS = frozenset(
@@ -54,48 +55,9 @@ def _normalize_tool_arguments(raw: dict[str, Any] | None) -> dict[str, Any]:
         args["brightness"] = brightness
     if warmth is not None:
         args["warmth"] = warmth
-    return args
-
-
-def parse_set_room_light_args(message: str) -> dict[str, int]:
-    """
-    Extract brightness and warmth percentages from a room-light adjustment message.
-
-    Args:
-        message: User message text.
-
-    Returns:
-        Tool args with any recognized brightness or warmth keys.
-    """
-    lowered = " ".join(message.lower().split())
-    args: dict[str, int] = {}
-
-    warmth_match = re.search(r"\bwarmth\s+(\d{1,3})\s*%?", lowered)
-    if warmth_match is not None:
-        clamped = _clamp_percent(int(warmth_match.group(1)))
-        if clamped is not None:
-            args["warmth"] = clamped
-
-    brightness_patterns = (
-        r"\b(\d{1,3})\s*%\s*brightness\b",
-        r"\bbrightness\s+(?:to\s+)?(\d{1,3})\s*%?",
-        r"\b(?:light|lamp)\s+to\s+(\d{1,3})\s*%",
-        r"\bset\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\s+to\s+(\d{1,3})\s*%",
-    )
-    for pattern in brightness_patterns:
-        match = re.search(pattern, lowered)
-        if match is not None:
-            clamped = _clamp_percent(int(match.group(1)))
-            if clamped is not None:
-                args["brightness"] = clamped
-            break
-
-    if "warmth" not in args:
-        if re.search(r"\bwarm(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b", lowered):
-            args["warmth"] = 100
-        elif re.search(r"\bcool(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b", lowered):
-            args["warmth"] = 0
-
+    light_id = raw.get("light_id")
+    if isinstance(light_id, str) and light_id.strip():
+        args["light_id"] = light_id.strip()
     return args
 
 
@@ -112,8 +74,16 @@ def _match_ui_tool_message(message: str) -> DirectToolInvocation | None:
         if _normalize_command_message(ui_message) != normalized:
             continue
         if tool.name == "set_room_light":
-            return DirectToolInvocation(tool.name, parse_set_room_light_args(message))
+            invocation = _set_light_invocation(message)
+            return invocation
         return DirectToolInvocation(tool.name, {})
+    return None
+
+
+def _set_light_invocation(message: str) -> DirectToolInvocation | None:
+    route = plan_set_room_light_route(message)
+    if route.mode == "tool":
+        return DirectToolInvocation("set_room_light", route.tool_args or {})
     return None
 
 
@@ -123,7 +93,7 @@ def _match_phrase_intent(message: str) -> DirectToolInvocation | None:
     if is_turn_room_light_off_request(message):
         return DirectToolInvocation("turn_room_light_off", {})
     if is_set_room_light_request(message):
-        return DirectToolInvocation("set_room_light", parse_set_room_light_args(message))
+        return _set_light_invocation(message)
     return None
 
 
@@ -143,7 +113,12 @@ def resolve_direct_tool(
     3. Phrase intent matchers (voice / paraphrase)
     """
     if source == "command" and tool_id in ROOM_LIGHT_FAST_PATH_TOOLS:
-        return DirectToolInvocation(tool_id, _normalize_tool_arguments(arguments))
+        args = _normalize_tool_arguments(arguments)
+        if tool_id == "set_room_light" and "light_id" not in args:
+            target = resolve_light_target(message)
+            if isinstance(target, LightTargetResolved):
+                args["light_id"] = target.light_id
+        return DirectToolInvocation(tool_id, args)
 
     ui_match = _match_ui_tool_message(message)
     if ui_match is not None:
