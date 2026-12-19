@@ -16,6 +16,7 @@ from app.voice.service import VoiceUnavailableError
 from app.voice.stt import SpeechToTextError, transcribe_audio
 from app.voice.transcript_normalize import normalize_voice_command
 from app.voice.volume import get_voice_volume, set_voice_volume
+from app.voice.wake_normalize import normalize_short_transcript_for_wake
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 
@@ -90,6 +91,7 @@ async def transcribe_voice(audio: UploadFile = File(...)) -> TranscriptResponse:
     try:
         wav_bytes = normalize_audio_to_wav(payload, content_type=audio.content_type or "")
         transcript = transcribe_audio(wav_bytes)
+        transcript = normalize_short_transcript_for_wake(transcript)
     except SpeechToTextError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return TranscriptResponse(transcript=transcript)
