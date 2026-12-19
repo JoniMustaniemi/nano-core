@@ -192,6 +192,52 @@ def test_chat_orphan_warmth_without_light_word(
     }
 
 
+def test_chat_orphan_warmer_level_without_light_word(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={"message": "warmer 20", "mode": "agent"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "warmth 20%" in payload["content"].lower()
+    assert payload["room_light"]["warmth"] == 20
+    mock_post.assert_called_once()
+
+
+def test_chat_orphan_cool_level_without_light_word(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={"message": "cool 50", "mode": "agent"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "warmth 50%" in payload["content"].lower()
+    assert payload["room_light"]["warmth"] == 50
+    mock_post.assert_called_once()
+
+
 def test_chat_multi_fixture_disambiguation_then_select(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

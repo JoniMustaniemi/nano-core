@@ -19,6 +19,14 @@ def test_normalize_set_lite() -> None:
     assert normalize_voice_command("set lite brightness 30") == "set light brightness 30"
 
 
+def test_normalize_worm_warmth_level() -> None:
+    assert normalize_voice_command("worm 40") == "warmth 40"
+
+
+def test_normalize_worth_warmth_level() -> None:
+    assert normalize_voice_command("worth 55") == "warmth 55"
+
+
 def test_skips_unrelated_satellite_topic() -> None:
     raw = "tell me about satellites in orbit"
     assert normalize_voice_command(raw) == raw

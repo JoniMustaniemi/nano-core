@@ -292,9 +292,9 @@ def client_copy_payload() -> dict[str, str]:
     return {
         "standbyHeadline": STANDBY_TITLE,
         "standbyDetailDefault": STANDBY_DETAIL_DEFAULT,
-        "listeningActivityHeadline": "Waiting for your input.",
-        "wakeArmedHeadline": 'Say "hey nano" when ready.',
-        "wakeArmedDetail": "Microphone on.",
+        "listeningActivityHeadline": "Listening",
+        "wakeArmedHeadline": "Listening",
+        "wakeArmedDetail": "",
         "viewSessionHeadline": "Say close to dismiss.",
         "presenceListenHeadline": PRESENCE_TITLE,
         "presenceListenDetail": "Reply yes or no.",

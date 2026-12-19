@@ -8,10 +8,8 @@ from app.tools.registry import list_tools
 
 _SELF_REF_NANO = re.compile(r"\bnano\b", re.IGNORECASE)
 
-# Wake-phrase references and user-facing product labels are allowed.
-_ALLOWED_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r'say\s+"hey nano"\s+when ready', re.IGNORECASE),
-)
+# Legacy or config-only phrases may mention the wake label; client idle copy stays minimal.
+_ALLOWED_PATTERNS: tuple[re.Pattern[str], ...] = ()
 
 
 def _allows_nano_mention(text: str) -> bool:
