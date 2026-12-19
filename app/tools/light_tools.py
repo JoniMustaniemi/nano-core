@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.home.light_catalog import get_light_fixture
 from app.integrations.awox_bridge import (
     AwoxBridgeDisabledError,
     AwoxBridgeError,
@@ -65,6 +66,21 @@ def _turn_room_light_off(args: dict[str, Any]) -> str:
 
 
 def _set_room_light(args: dict[str, Any]) -> str:
+    light_id = args.get("light_id")
+    if isinstance(light_id, str):
+        light_id = light_id.strip() or "room"
+    else:
+        light_id = "room"
+
+    fixture = get_light_fixture(light_id)
+    if fixture is None:
+        return f"I do not have a configured light named {light_id!r}."
+    if light_id != "room":
+        return (
+            f"{fixture.label.capitalize()} is registered but not wired to the bridge yet. "
+            "Only the room light can be controlled for now."
+        )
+
     brightness = _clamp_percent(args.get("brightness"))
     warmth = _clamp_percent(args.get("warmth"))
 
@@ -88,7 +104,7 @@ def _set_room_light(args: dict[str, Any]) -> str:
         parts.append(f"brightness {brightness}%")
     if warmth is not None:
         parts.append(f"warmth {warmth}%")
-    return f"Adjusted the room light ({', '.join(parts)})."
+    return f"Adjusted the {fixture.label} ({', '.join(parts)})."
 
 
 register_tool(
@@ -130,6 +146,7 @@ register_tool(
         args_schema={
             "brightness": "optional integer 0–100",
             "warmth": "optional integer 0–100 color temperature",
+            "light_id": "optional fixture id from the light catalog (defaults to room)",
         },
         handler=_set_room_light,
         announcement="Adjusting the room light.",

@@ -219,26 +219,17 @@ def is_turn_room_light_off_request(message: str) -> bool:
 
 def is_set_room_light_request(message: str) -> bool:
     """
-    Return whether the user wants to dim or change white tone on the room light.
+    Return whether the user wants to dim or change white tone on a controllable light.
 
     Args:
         message: User message or prompt text.
 
     Returns:
-        True when the message adjusts the room light, not e.g. a story about a status light.
+        True when the message adjusts a light level, not e.g. a story about a status light.
     """
-    lowered = " ".join(message.lower().split())
-    if not re.search(rf"\b{_ROOM_LIGHT_FIXTURE}\b", lowered):
-        return False
-    control_patterns = (
-        rf"\bset\s+{_ROOM_LIGHT_FIXTURE}\b",
-        r"\b(?:dim|brighten)\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\b",
-        r"\b(?:room\s+)?(?:light|lamp)\s+(?:to\s+)?\d+\s*%",
-        r"\b\d+\s*%\s*brightness\b",
-        r"\b(?:warm|cool)(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b",
-        r"\b(?:warmth|brightness)\b",
-    )
-    return any(re.search(pattern, lowered) for pattern in control_patterns)
+    from app.assistant.rules.room_light import is_set_room_light_request as _is_set
+
+    return _is_set(message)
 
 
 def is_health_check_request(message: str) -> bool:

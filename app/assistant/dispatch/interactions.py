@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from app.assistant.agent_router import RouteDecision
 from app.assistant.answer_executor import AnswerExecutor
+from app.assistant.flows.light import LightInteractionHandler
 from app.assistant.flows.reboot import RebootInteractionHandler
 from app.assistant.flows.service_restart import ServiceRestartInteractionHandler
 from app.assistant.flows.timer import TimerInteractionHandler
@@ -23,6 +24,7 @@ class InteractionDispatcher:
         self,
         *,
         timer_handler: TimerInteractionHandler,
+        light_handler: LightInteractionHandler,
         wipe_handler: WipeInteractionHandler,
         reboot_handler: RebootInteractionHandler,
         service_restart_handler: ServiceRestartInteractionHandler,
@@ -30,6 +32,7 @@ class InteractionDispatcher:
         answer_executor: AnswerExecutor,
     ) -> None:
         self.timer_handler = timer_handler
+        self.light_handler = light_handler
         self.answer_executor = answer_executor
         self._start_handlers: dict[str, InteractionStart] = {
             "wipe": wipe_handler.start,
@@ -39,6 +42,7 @@ class InteractionDispatcher:
         }
         self._pending_handlers = (
             timer_handler,
+            light_handler,
             wipe_handler,
             service_restart_handler,
             reboot_handler,
@@ -69,6 +73,15 @@ class InteractionDispatcher:
             )
             if timer_source is not None:
                 return timer_source
+
+        if interaction == "light_target":
+            light_source = self.light_handler.handle_direct_request(
+                message=message,
+                conversation_id=conversation_id,
+                user_message=user_message,
+            )
+            if light_source is not None:
+                return light_source
 
         return self.answer_executor.draft(
             client=client,

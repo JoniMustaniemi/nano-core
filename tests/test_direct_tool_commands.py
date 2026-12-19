@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from app.assistant.direct_tool_commands import (
+from app.assistant.direct_tool_commands import resolve_direct_tool
+from app.assistant.rules.room_light import (
+    is_set_room_light_request,
     parse_set_room_light_args,
-    resolve_direct_tool,
 )
 from app.tools.registry import get_tool
 
@@ -22,6 +23,33 @@ def test_parse_set_room_light_args_cool_white() -> None:
     args = parse_set_room_light_args("Set the cool white room light to 40%")
     assert args["warmth"] == 0
     assert args["brightness"] == 40
+
+
+def test_parse_set_room_light_args_orphan_brightness() -> None:
+    args = parse_set_room_light_args("brightness 100")
+    assert args == {"brightness": 100}
+
+
+def test_parse_set_room_light_args_orphan_warmth() -> None:
+    args = parse_set_room_light_args("warmth 50")
+    assert args == {"warmth": 50}
+
+
+def test_parse_set_room_light_args_orphan_cooler() -> None:
+    args = parse_set_room_light_args("cooler")
+    assert args == {"warmth": 0}
+
+
+def test_is_set_room_light_request_rejects_generic_brightness() -> None:
+    assert is_set_room_light_request("What is brightness?") is False
+
+
+def test_resolve_direct_tool_orphan_brightness_single_fixture() -> None:
+    resolved = resolve_direct_tool(message="brightness 100", source=None, tool_id=None)
+    assert resolved is not None
+    assert resolved.tool_name == "set_room_light"
+    assert resolved.args["brightness"] == 100
+    assert resolved.args.get("light_id") == "room"
 
 
 def test_resolve_direct_tool_command_source() -> None:
@@ -45,7 +73,7 @@ def test_resolve_direct_tool_command_arguments_clamped() -> None:
     )
     assert resolved is not None
     assert resolved.tool_name == "set_room_light"
-    assert resolved.args == {"brightness": 100, "warmth": 0}
+    assert resolved.args == {"brightness": 100, "warmth": 0, "light_id": "room"}
 
 
 def test_resolve_direct_tool_exact_ui_message() -> None:

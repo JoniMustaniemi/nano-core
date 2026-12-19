@@ -7,6 +7,7 @@ from app.assistant.answer_executor import AnswerExecutor
 from app.assistant.direct_tool_commands import resolve_direct_tool
 from app.assistant.dispatch import InteractionDispatcher, RouteDispatcher
 from app.assistant.flows.chat import AgentChatFlow
+from app.assistant.flows.light import LightInteractionHandler
 from app.assistant.flows.planner import AgentPlanner
 from app.assistant.flows.reboot import RebootInteractionHandler
 from app.assistant.flows.service_restart import ServiceRestartInteractionHandler
@@ -55,6 +56,7 @@ class AgentOrchestrator:
         tool_executor: ToolExecutor | None = None,
         chat_flow: AgentChatFlow | None = None,
         timer_handler: TimerInteractionHandler | None = None,
+        light_handler: LightInteractionHandler | None = None,
         wipe_handler: WipeInteractionHandler | None = None,
         reboot_handler: RebootInteractionHandler | None = None,
         service_restart_handler: ServiceRestartInteractionHandler | None = None,
@@ -71,6 +73,9 @@ class AgentOrchestrator:
             tool_runner=self.tool_runner,
             tool_executor=self.tool_executor,
         )
+        self.light_handler = light_handler or LightInteractionHandler(
+            tool_executor=self.tool_executor,
+        )
         self.wipe_handler = wipe_handler or WipeInteractionHandler()
         self.reboot_handler = reboot_handler or RebootInteractionHandler()
         self.service_restart_handler = service_restart_handler or ServiceRestartInteractionHandler()
@@ -82,6 +87,7 @@ class AgentOrchestrator:
         )
         self.interaction_dispatcher = InteractionDispatcher(
             timer_handler=self.timer_handler,
+            light_handler=self.light_handler,
             wipe_handler=self.wipe_handler,
             reboot_handler=self.reboot_handler,
             service_restart_handler=self.service_restart_handler,
