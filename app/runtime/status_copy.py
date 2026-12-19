@@ -52,6 +52,16 @@ WAKE_ACK_RESPONSES = (
     "I'm listening. Proceed.",
     "Awaiting your command.",
     "What would you like?",
+    "I'm here.",
+    "What do you need?",
+    "I'm with you.",
+    "Tell me what you need.",
+    "Ready when you are.",
+    "What's on your mind?",
+    "You have the floor.",
+    "I'm all ears.",
+    "Say the word.",
+    "Go ahead—I'm listening.",
 )
 
 

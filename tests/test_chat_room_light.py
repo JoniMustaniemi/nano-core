@@ -215,6 +215,28 @@ def test_chat_orphan_warmer_level_without_light_word(
     mock_post.assert_called_once()
 
 
+def test_chat_orphan_cooler_level_with_filler_words(
+    api_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+    enable_awox_bridge: None,
+) -> None:
+    client = ShouldNotBeCalledClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path, announce=lambda text: None)
+    silence_announce_voice(monkeypatch)
+    mock_post = _mock_bridge_post(monkeypatch)
+
+    response = api_client.post(
+        "/api/chat",
+        json={"message": "cooler at 20", "mode": "agent"},
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["room_light"]["warmth"] == 20
+    mock_post.assert_called_once()
+
+
 def test_chat_orphan_cool_level_without_light_word(
     api_client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

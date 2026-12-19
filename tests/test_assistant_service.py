@@ -291,7 +291,7 @@ def test_wake_response_returns_canned_ack(monkeypatch) -> None:
     assert client.messages is None
 
 
-def test_wake_ack_responses_include_fifteen_variants() -> None:
+def test_wake_ack_responses_include_twenty_five_variants() -> None:
     """
     Verify that wake acknowledgments draw from a varied canned list.
 
@@ -300,6 +300,6 @@ def test_wake_ack_responses_include_fifteen_variants() -> None:
     """
     from app.runtime.status_copy import WAKE_ACK_RESPONSES, choose_wake_ack_response
 
-    assert len(WAKE_ACK_RESPONSES) == 15
+    assert len(WAKE_ACK_RESPONSES) == 25
     assert "I'm listening." in WAKE_ACK_RESPONSES
     assert choose_wake_ack_response() in WAKE_ACK_RESPONSES
