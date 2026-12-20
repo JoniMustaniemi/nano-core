@@ -5,7 +5,12 @@ from typing import Any, Literal
 from app.assistant.orchestrator import AgentOrchestrator
 from app.llm.schemas import ChatResponse
 from app.runtime.activity import activity
-from app.runtime.status_copy import STANDBY_DETAIL_WAITING, choose_wake_ack_response
+from app.runtime.status_copy import (
+    STANDBY_DETAIL_WAITING,
+    THINKING_TITLE,
+    choose_voice_transcribe_ack_response,
+    choose_wake_ack_response,
+)
 from app.runtime.user_activity import user_activity
 
 
@@ -40,5 +45,15 @@ class AssistantService:
             title=content,
             detail=STANDBY_DETAIL_WAITING,
             source="assistant.wake",
+        )
+        return ChatResponse(content=content)
+
+    def transcribe_ack_response(self) -> ChatResponse:
+        user_activity.touch()
+        content = choose_voice_transcribe_ack_response()
+        activity.standby(
+            title=content,
+            detail=THINKING_TITLE,
+            source="assistant.transcribe_ack",
         )
         return ChatResponse(content=content)
