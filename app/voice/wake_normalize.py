@@ -42,6 +42,11 @@ _WAKE_PHONETIC_EXACT: dict[str, str] = {
     "i don't know": "hey nano",
     "i dont know": "hey nano",
     "i know": "hey nano",
+    "i no": "hey nano",
+    "i now": "hey nano",
+    "a know": "hey nano",
+    "he know": "hey nano",
+    "hi know": "hey nano",
     "you know": "hey nano",
     "no no": "hey nano",
     "no know": "hey nano",
@@ -73,6 +78,8 @@ def _apply_wake_phonetic_exact(normalized: str) -> str | None:
     if re.fullmatch(r"hey\s+no\s+no", normalized):
         return "hey nano"
     if re.fullmatch(r"(?:hey|hay|hi|he|eh|a|ate|eight)\s+nano", normalized):
+        return "hey nano"
+    if re.fullmatch(r"(?:i|a|hi|he|eh)\s+(?:know|no|now|dunno|donno|dun\s+no)", normalized):
         return "hey nano"
     return None
 
