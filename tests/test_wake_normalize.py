@@ -13,6 +13,8 @@ from app.voice.wake_normalize import (
     "heard",
     [
         "i dunno",
+        "i know",
+        "i no",
         "no no",
         "no know",
         "na no",
