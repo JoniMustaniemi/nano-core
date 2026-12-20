@@ -69,6 +69,49 @@ def choose_wake_ack_response() -> str:
     return random.choice(WAKE_ACK_RESPONSES)
 
 
+VOICE_TRANSCRIBE_ACK_RESPONSES = (
+    "Give me a moment.",
+    "One moment.",
+    "Just a second.",
+    "Hang on.",
+    "Let me think.",
+    "I'm thinking.",
+    "Processing that.",
+    "Working on it.",
+    "Let me work that out.",
+    "Bear with me.",
+    "Hold on.",
+    "I'm on it.",
+    "Let me hear that again.",
+    "Turning that over.",
+    "Sorting that out.",
+    "Let me figure that out.",
+    "Give me a sec.",
+    "Almost there.",
+    "Let me process that.",
+    "One sec.",
+    "I'm listening back.",
+    "Let me catch that.",
+    "Thinking it through.",
+    "Piecing that together.",
+    "Let me make sense of that.",
+    "Working through it.",
+    "Just a moment.",
+    "Let me take that in.",
+    "Reviewing what you said.",
+    "Let me parse that.",
+    "I'm working on that.",
+    "Give me a beat.",
+    "Let me handle that.",
+    "Checking what you said.",
+    "Let me think that through.",
+)
+
+
+def choose_voice_transcribe_ack_response() -> str:
+    return random.choice(VOICE_TRANSCRIBE_ACK_RESPONSES)
+
+
 CONFUSED_RESPONSES = (
     "That input doesn't map to any procedure I recognize.",
     "Clarify the objective. I have no protocol for that.",
@@ -297,7 +340,7 @@ def route_acknowledgment(
     return RECEIVED_TITLE, RECEIVED_DETAIL
 
 
-def client_copy_payload() -> dict[str, str]:
+def client_copy_payload() -> dict[str, object]:
     """Return UI copy constants for the web client (camelCase keys)."""
     return {
         "standbyHeadline": STANDBY_TITLE,
@@ -311,6 +354,7 @@ def client_copy_payload() -> dict[str, str]:
         "workingDetailDefault": RECEIVED_DETAIL,
         "receivedTitle": RECEIVED_TITLE,
         "receivedDetail": RECEIVED_DETAIL,
+        "transcribeAckPool": list(VOICE_TRANSCRIBE_ACK_RESPONSES),
         "idleResponse": "How can I help?",
         "defaultNoAnswer": "no",
     }

@@ -122,3 +122,11 @@ def chat(
 def wake(assistant: AssistantService = Depends(get_assistant_service)) -> ChatResponse:  # noqa: B008
     """Return the wake acknowledgement."""
     return assistant.wake_response()
+
+
+@router.get("/chat/transcribe-ack", response_model=ChatResponse)
+def transcribe_ack(
+    assistant: AssistantService = Depends(get_assistant_service),  # noqa: B008
+) -> ChatResponse:
+    """Return a short phrase while voice input is being transcribed."""
+    return assistant.transcribe_ack_response()
