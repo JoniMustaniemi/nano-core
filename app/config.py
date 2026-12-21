@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     voice_input_device: str = ""
     voice_output_device: str = ""
     stt_backend: Literal["vosk"] = "vosk"
-    stt_model_path: str = "./models/vosk-model-small-en-us-0.15"
+    stt_model_path: str = "./models/vosk-model-en-us-0.22-lgraph"
     voice_wake_phrase: str = "hey nano"
     voice_command_timeout_seconds: float = Field(default=5.0, ge=1.0)
     voice_playback_mode: Literal["local", "browser", "both"] = "both"

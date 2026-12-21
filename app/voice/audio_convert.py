@@ -27,7 +27,7 @@ def normalize_audio_to_wav(audio_bytes: bytes, *, content_type: str = "") -> byt
     if content_type.startswith("audio/wav") or content_type.startswith("audio/x-wav"):
         return audio_bytes
 
-    converted = _convert_with_ffmpeg(audio_bytes)
+    converted = _convert_with_ffmpeg(audio_bytes, apply_speech_filters=True)
     if converted is not None:
         return converted
 
@@ -40,7 +40,11 @@ def _looks_like_wav(audio_bytes: bytes) -> bool:
     return len(audio_bytes) >= 12 and audio_bytes[:4] == b"RIFF" and audio_bytes[8:12] == b"WAVE"
 
 
-def _convert_with_ffmpeg(audio_bytes: bytes) -> bytes | None:
+def _convert_with_ffmpeg(
+    audio_bytes: bytes,
+    *,
+    apply_speech_filters: bool = True,
+) -> bytes | None:
     ffmpeg = _find_ffmpeg()
     if ffmpeg is None:
         return None
@@ -54,14 +58,16 @@ def _convert_with_ffmpeg(audio_bytes: bytes) -> bytes | None:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as output_file:
             output_path = output_file.name
 
-        result = subprocess.run(
+        command = [
+            ffmpeg,
+            "-y",
+            "-i",
+            input_path,
+        ]
+        if apply_speech_filters:
+            command.extend(["-af", "highpass=f=80,lowpass=f=8000"])
+        command.extend(
             [
-                ffmpeg,
-                "-y",
-                "-i",
-                input_path,
-                "-af",
-                "highpass=f=100,lowpass=f=7000",
                 "-ac",
                 "1",
                 "-ar",
@@ -69,7 +75,10 @@ def _convert_with_ffmpeg(audio_bytes: bytes) -> bytes | None:
                 "-f",
                 "wav",
                 output_path,
-            ],
+            ]
+        )
+        result = subprocess.run(
+            command,
             check=False,
             capture_output=True,
         )
