@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.assistant.light_level_fallback import resolve_light_level_fallback_tool
 from app.assistant.rules.intents import (
     is_set_room_light_request,
     is_turn_room_light_off_request,
@@ -123,5 +124,14 @@ def resolve_direct_tool(
     ui_match = _match_ui_tool_message(message)
     if ui_match is not None:
         return ui_match
+
+    fallback = resolve_light_level_fallback_tool(message)
+    if fallback is not None:
+        tool_name, args = fallback
+        if tool_name in ROOM_LIGHT_FAST_PATH_TOOLS:
+            normalized_args = _normalize_tool_arguments(args)
+            if tool_name == "set_room_light" and "light_id" not in normalized_args:
+                normalized_args.setdefault("light_id", "room")
+            return DirectToolInvocation(tool_name, normalized_args)
 
     return _match_phrase_intent(message)

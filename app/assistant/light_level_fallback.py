@@ -99,3 +99,18 @@ def pick_light_level_third_attempt_snark() -> str:
 def light_level_third_attempt_message() -> str:
     """Short third-attempt quip before on-screen fallback buttons (snark only; no voice-option list)."""
     return pick_light_level_third_attempt_snark()
+
+
+def _normalize_fallback_message(message: str) -> str:
+    return " ".join(message.strip().split()).casefold()
+
+
+def resolve_light_level_fallback_tool(message: str) -> tuple[str, dict[str, Any]] | None:
+    """Map an exact round-three button phrase to tool_id and arguments."""
+    normalized = _normalize_fallback_message(message)
+    if not normalized:
+        return None
+    for action in LIGHT_LEVEL_FALLBACK_ACTIONS:
+        if _normalize_fallback_message(action["message"]) == normalized:
+            return action["tool_id"], dict(action["arguments"])
+    return None

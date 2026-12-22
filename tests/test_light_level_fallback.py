@@ -5,12 +5,14 @@ import random
 import pytest
 from helpers.agent_fixtures import ShouldNotBeCalledClient, patch_agent
 
+from app.assistant.direct_tool_commands import resolve_direct_tool
 from app.assistant.light_level_fallback import (
     LIGHT_LEVEL_FALLBACK_ACTIONS,
     LIGHT_LEVEL_FALLBACK_PROMPT,
     LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL,
     light_level_third_attempt_message,
     pick_light_level_third_attempt_snark,
+    resolve_light_level_fallback_tool,
 )
 from app.assistant.orchestrator import AgentOrchestrator
 from app.assistant.pending import pending_interactions
@@ -31,6 +33,23 @@ def test_light_level_snark_pool_has_twenty_entries() -> None:
         assert len(line) < 200
         assert "—" not in line
         assert "–" not in line
+
+
+@pytest.mark.parametrize(
+    "message",
+    [action["message"] for action in LIGHT_LEVEL_FALLBACK_ACTIONS],
+)
+def test_resolve_light_level_fallback_tool_matches_button_phrases(message: str) -> None:
+    resolved = resolve_light_level_fallback_tool(message)
+    assert resolved is not None
+    tool_id, args = resolved
+    expected = next(item for item in LIGHT_LEVEL_FALLBACK_ACTIONS if item["message"] == message)
+    assert tool_id == expected["tool_id"]
+    assert args == expected["arguments"]
+    direct = resolve_direct_tool(message=message)
+    assert direct is not None
+    assert direct.tool_name == tool_id
+    assert direct.args == args
 
 
 def test_pick_light_level_third_attempt_snark_returns_pool_member(
