@@ -152,6 +152,8 @@ def apply_light_context_broad(text: str) -> str:
 
 
 def light_context_matches_broad(prepared_lower: str) -> bool:
+    if _PRIORITY_LIGHT.search(prepared_lower):
+        return True
     if _ORPHAN_WARMTH_LEVEL.search(prepared_lower):
         return True
     if _ORPHAN_WARMTH_SET_TO.search(prepared_lower):

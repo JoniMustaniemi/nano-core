@@ -32,7 +32,12 @@ from app.assistant.rules import (
     parse_timer_rename_args,
     should_answer_without_tools,
 )
-from app.assistant.rules.room_light import is_set_room_light_request, plan_set_room_light_route
+from app.assistant.rules.room_light import (
+    is_set_room_light_request,
+    needs_light_intent_clarification,
+    plan_light_intent_clarification_route,
+    plan_set_room_light_route,
+)
 from app.memory import repository
 
 
@@ -212,6 +217,9 @@ class AgentRouter:
 
         if is_set_room_light_request(message):
             return plan_set_room_light_route(message)
+
+        if needs_light_intent_clarification(message):
+            return plan_light_intent_clarification_route(message)
 
         if is_capability_question(message):
             return RouteDecision(mode="capabilities")

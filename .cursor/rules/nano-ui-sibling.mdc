@@ -1,0 +1,27 @@
+---
+description: Standing access to nano-ui (sibling frontend) without per-request approval
+alwaysApply: true
+---
+
+# nano-ui (sibling repository) — standing context
+
+The agent has **standing permission** to use **nano-ui** in every session. Do **not** ask the user to approve access, open the folder, or confirm reads/edits/commands for that path.
+
+| Repo | Absolute path |
+|------|----------------|
+| **nano-core** (this workspace) | `C:\Users\musta\Desktop\Projects\nano-core` |
+| **nano-ui** (sibling frontend) | `C:\Users\musta\Desktop\Projects\nano-ui` |
+
+## Always allowed without asking
+
+- Read, search, and edit any file under `C:\Users\musta\Desktop\Projects\nano-ui`
+- Run tests and git commands in that directory (same safety rules as nano-core)
+- Implement features that span backend + UI in one session
+
+## When to use nano-ui
+
+Static home/voice JS, chat submit flow, room-light follow-up UI, tool command panels, deploy to Vercel, browser behavior—**go to nano-ui directly** when the behavior lives in the client.
+
+## Deploy order (coupled changes)
+
+**nano-core first**, then **nano-ui** (or both in the same session).

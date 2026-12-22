@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
 
 from app.common.spoken_numbers import replace_spoken_numbers
 from app.home.light_catalog import (
     LightTargetAmbiguous,
     LightTargetResolved,
+    list_light_fixtures,
     resolve_light_target,
 )
 from app.voice.transcript_normalize import normalize_light_stt
@@ -73,9 +75,12 @@ def _clamp_percent(value: object) -> int | None:
     return max(0, min(100, number))
 
 
-def parse_light_level_args(message: str) -> dict[str, int]:
+def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str, int]:
     """
     Extract brightness and warmth percentages from a light level adjustment message.
+
+    When ``follow_up`` is true, the user is answering a light-intent clarification prompt,
+    so pronoun phrases (``dim them``, ``make it brighter``) count without repeating ``light``.
     """
     lowered = replace_spoken_numbers(normalize_light_stt(message))
     args: dict[str, int] = {}
@@ -196,7 +201,103 @@ def parse_light_level_args(message: str) -> dict[str, int]:
             ):
                 args["warmth"] = 100
 
+    if follow_up:
+        _apply_light_follow_up_level_heuristics(lowered, args)
+
     return args
+
+
+def _apply_light_follow_up_level_heuristics(lowered: str, args: dict[str, int]) -> None:
+    if "brightness" not in args:
+        if re.search(
+            r"\b(?:dim|dimmer)\s+(?:them|it|that)?\b|^\s*(?:dim|dimmer)\s*\.?$",
+            lowered,
+        ):
+            args["brightness"] = 25
+        elif re.search(
+            r"\bmake\s+it\s+(?:dimmer|darker)\b|\bturn\s+(?:them|it)\s+down\b|\blower\b",
+            lowered,
+        ):
+            args["brightness"] = 25
+        elif re.search(
+            r"\b(?:make\s+it\s+)?brighter\b|\bbrighten\b|"
+            r"\bturn\s+(?:them|it)\s+up\b|^\s*brighter\s*\.?$",
+            lowered,
+        ):
+            args["brightness"] = 75
+
+    if "warmth" not in args:
+        if re.search(
+            r"\bmake\s+it\s+(?:warmer|warm)\b|^\s*(?:warmer|warm)\s*\.?$",
+            lowered,
+        ):
+            args["warmth"] = 100
+        elif re.search(
+            r"\bmake\s+it\s+(?:cooler|cool)\b|^\s*(?:cooler|cool)\s*\.?$",
+            lowered,
+        ):
+            args["warmth"] = 0
+
+
+_FOLLOW_UP_TURN_OFF_PATTERNS: tuple[str, ...] = (
+    r"\b(?:turn|switch|shut)\s+(?:them|it|that|the\s+lights?)?\s*off\b",
+    r"\b(?:turn|switch)\s+off\b",
+    r"\bkill\s+(?:the\s+)?lights?\b",
+    r"\blights?\s+off\b",
+    r"^\s*off\s*\.?$",
+)
+
+_FOLLOW_UP_TURN_ON_PATTERNS: tuple[str, ...] = (
+    r"\b(?:turn|switch)\s+(?:them|it|that|the\s+lights?)?\s*on\b",
+    r"\b(?:turn|switch)\s+on\b",
+    r"\blights?\s+on\b",
+    r"^\s*on\s*\.?$",
+)
+
+
+def parse_light_follow_up_turn_off(message: str) -> bool:
+    """Whether a follow-up reply means turn the light off (flexible phrasing)."""
+    lowered = replace_spoken_numbers(normalize_light_stt(message))
+    lowered = " ".join(lowered.lower().split())
+    return any(re.search(pattern, lowered) for pattern in _FOLLOW_UP_TURN_OFF_PATTERNS)
+
+
+def parse_light_follow_up_turn_on(message: str) -> bool:
+    """Whether a follow-up reply means turn the light on (flexible phrasing)."""
+    lowered = replace_spoken_numbers(normalize_light_stt(message))
+    lowered = " ".join(lowered.lower().split())
+    return any(re.search(pattern, lowered) for pattern in _FOLLOW_UP_TURN_ON_PATTERNS)
+
+
+@dataclass(frozen=True, slots=True)
+class LightFollowUpCommand:
+    tool_name: Literal["turn_room_light_on", "turn_room_light_off", "set_room_light"]
+    tool_args: dict[str, Any]
+
+
+def parse_light_follow_up_command(message: str) -> LightFollowUpCommand | None:
+    """
+    Map a reply after the light-intent clarification prompt to a concrete tool invocation.
+    """
+    if parse_light_follow_up_turn_off(message):
+        return LightFollowUpCommand(tool_name="turn_room_light_off", tool_args={})
+    if parse_light_follow_up_turn_on(message):
+        return LightFollowUpCommand(tool_name="turn_room_light_on", tool_args={})
+
+    level_args = parse_light_level_args(message, follow_up=True)
+    if not level_args:
+        return None
+
+    target = resolve_light_target(message)
+    tool_args: dict[str, Any] = dict(level_args)
+    if isinstance(target, LightTargetResolved):
+        tool_args["light_id"] = target.light_id
+    else:
+        fixtures = list_light_fixtures()
+        if len(fixtures) == 1:
+            tool_args["light_id"] = fixtures[0].id
+
+    return LightFollowUpCommand(tool_name="set_room_light", tool_args=tool_args)
 
 
 def parse_set_room_light_args(message: str) -> dict[str, int]:
@@ -224,6 +325,62 @@ def is_set_room_light_request(message: str) -> bool:
         r"\b(?:warmth|brightness)\b",
     )
     return any(re.search(pattern, lowered) for pattern in control_patterns)
+
+
+_LIGHT_WORD = re.compile(r"\b(?:lights?|lamps?)\b", re.IGNORECASE)
+
+_LIGHT_INTENT_CLARIFICATION = (
+    "Tell me how to adjust the light: brightness, warmth, warmer, cooler, "
+    "or say turn the light off."
+)
+
+
+def mentions_light_word(message: str) -> bool:
+    """True when the utterance names a light or lamp as its own word (not e.g. highlight)."""
+    lowered = " ".join(message.lower().split())
+    return bool(_LIGHT_WORD.search(lowered))
+
+
+def is_actionable_light_request(message: str) -> bool:
+    """True when the message is a concrete on/off/level light command."""
+    from app.assistant.rules.intents import (
+        is_turn_room_light_off_request,
+        is_turn_room_light_on_request,
+    )
+
+    return (
+        is_turn_room_light_on_request(message)
+        or is_turn_room_light_off_request(message)
+        or is_set_room_light_request(message)
+    )
+
+
+def needs_light_intent_clarification(message: str) -> bool:
+    """
+    True when the user mentioned a light but did not state a runnable light action.
+
+    Pairs with the light STT context (``_PRIORITY_LIGHT``) so vague light talk routes
+    to a follow-up prompt instead of the confused / no-protocol path.
+    """
+    lowered = " ".join(message.lower().split())
+    if not mentions_light_word(message):
+        return False
+    if is_actionable_light_request(message):
+        return False
+    # Indicator / narrative mentions, not room-light control intent.
+    if re.search(r"\bstatus\s+lights?\b", lowered):
+        return False
+    if re.search(r"\b(?:tell|write|read)\s+(?:me\s+)?(?:a\s+)?story\b", lowered):
+        return False
+    return True
+
+
+def plan_light_intent_clarification_route(message: str) -> RouteDecision:
+    """Ask how to adjust the light when the user's intent is underspecified."""
+    from app.assistant.agent_router import RouteDecision
+
+    _ = message
+    return RouteDecision(mode="interaction", interaction="light_level")
 
 
 def plan_set_room_light_route(message: str) -> RouteDecision:

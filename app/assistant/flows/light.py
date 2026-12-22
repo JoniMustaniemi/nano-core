@@ -9,7 +9,11 @@ from app.assistant.response_source import (
     follow_up_source,
 )
 from app.assistant.rules import is_rejection_message
-from app.assistant.rules.room_light import parse_light_level_args
+from app.assistant.rules.room_light import (
+    _LIGHT_INTENT_CLARIFICATION,
+    parse_light_follow_up_command,
+    parse_light_level_args,
+)
 from app.assistant.tool_executor import ToolExecutor
 from app.home.light_catalog import (
     LightTargetResolved,
@@ -22,14 +26,37 @@ from app.runtime.activity import activity
 from app.runtime.status_copy import NEEDS_DETAIL_TITLE
 
 _LIGHT_TARGET_DETAIL = "Waiting for which light to adjust."
+_LIGHT_LEVEL_DETAIL = "Waiting for how to adjust the light."
 _LIGHT_CANCELLED = "Light adjustment cancelled."
 
 
 class LightInteractionHandler:
-    """Handle light target disambiguation when multiple fixtures are registered."""
+    """Handle light target disambiguation and light-intent follow-ups."""
 
     def __init__(self, *, tool_executor: ToolExecutor) -> None:
         self.tool_executor = tool_executor
+
+    def start_level_clarification(
+        self,
+        *,
+        conversation_id: str,
+        user_message: str,
+    ) -> ResponseSource:
+        pending_interactions.set(
+            conversation_id=conversation_id,
+            kind="light_level",
+            payload={},
+        )
+        activity.standby(
+            title=NEEDS_DETAIL_TITLE,
+            detail=_LIGHT_LEVEL_DETAIL,
+            source="assistant.flows.light",
+        )
+        return follow_up_source(
+            user_message=user_message,
+            facts=_LIGHT_INTENT_CLARIFICATION,
+            conversation_id=conversation_id,
+        )
 
     def handle_direct_request(
         self,
@@ -63,6 +90,13 @@ class LightInteractionHandler:
         conversation_id: str,
         user_message: str,
     ) -> ResponseSource | None:
+        if pending.kind == "light_level":
+            return self._handle_light_level_pending(
+                message=message,
+                conversation_id=conversation_id,
+                user_message=user_message,
+            )
+
         if pending.kind != "light_target":
             return None
 
@@ -100,6 +134,37 @@ class LightInteractionHandler:
             conversation_id=conversation_id,
             tool_name="set_room_light",
             args={**args, "light_id": light_id},
+        )
+
+    def _handle_light_level_pending(
+        self,
+        *,
+        message: str,
+        conversation_id: str,
+        user_message: str,
+    ) -> ResponseSource:
+        if is_rejection_message(message):
+            pending_interactions.clear(conversation_id)
+            return confirmation_source(
+                user_message=user_message,
+                facts=_LIGHT_CANCELLED,
+                conversation_id=conversation_id,
+            )
+
+        command = parse_light_follow_up_command(message)
+        if command is None:
+            return follow_up_source(
+                user_message=user_message,
+                facts=f"I did not catch that. {_LIGHT_INTENT_CLARIFICATION}",
+                conversation_id=conversation_id,
+            )
+
+        pending_interactions.clear(conversation_id)
+        return self.tool_executor.run(
+            user_message=user_message,
+            conversation_id=conversation_id,
+            tool_name=command.tool_name,
+            args=command.tool_args,
         )
 
     def _start_disambiguation(

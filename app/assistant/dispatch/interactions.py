@@ -83,6 +83,12 @@ class InteractionDispatcher:
             if light_source is not None:
                 return light_source
 
+        if interaction == "light_level":
+            return self.light_handler.start_level_clarification(
+                conversation_id=conversation_id,
+                user_message=user_message,
+            )
+
         return self.answer_executor.draft(
             client=client,
             message=message,

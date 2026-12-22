@@ -54,6 +54,36 @@ def test_agent_router_returns_confused_for_unmatched_message() -> None:
     assert decision.mode == "confused"
 
 
+def test_agent_router_clarifies_vague_light_mention() -> None:
+    decision = AgentRouter().decide(
+        "Can you help with the light?",
+        conversation_id="default",
+        history=[],
+    )
+    assert decision.mode == "interaction"
+    assert decision.interaction == "light_level"
+
+
+def test_agent_router_still_runs_turn_on_light_without_clarification() -> None:
+    decision = AgentRouter().decide(
+        "Turn on the room light",
+        conversation_id="default",
+        history=[],
+    )
+    assert decision.mode == "tool"
+    assert decision.tool_name == "turn_room_light_on"
+
+
+def test_agent_returns_light_clarification_without_llm(monkeypatch, tmp_path) -> None:
+    client = NoCallClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path)
+
+    content = agent_respond("Something about the light")
+
+    assert "adjust the light" in content.lower()
+    assert content not in CONFUSED_RESPONSES
+
+
 def test_agent_router_returns_planner_when_tool_keywords_match() -> None:
     decision = AgentRouter().decide(
         "What's the weather?",
