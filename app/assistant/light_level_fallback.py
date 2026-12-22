@@ -97,5 +97,5 @@ def pick_light_level_third_attempt_snark() -> str:
 
 
 def light_level_third_attempt_message() -> str:
-    """Spoken and shown assistant line before fallback buttons."""
-    return f"{pick_light_level_third_attempt_snark()} {LIGHT_LEVEL_FALLBACK_PROMPT}"
+    """Short third-attempt quip before on-screen fallback buttons (snark only; no voice-option list)."""
+    return pick_light_level_third_attempt_snark()

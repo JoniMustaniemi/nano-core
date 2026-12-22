@@ -73,7 +73,7 @@ def test_light_level_third_invalid_returns_snark_and_buttons() -> None:
         None,
     )
     assert snark_used is not None
-    assert LIGHT_LEVEL_FALLBACK_PROMPT in content
+    assert LIGHT_LEVEL_FALLBACK_PROMPT not in content
     assert actions is not None
     assert len(actions) == len(LIGHT_LEVEL_FALLBACK_ACTIONS)
     labels = {action["label"] for action in actions}
@@ -83,7 +83,7 @@ def test_light_level_third_invalid_returns_snark_and_buttons() -> None:
     assert warm["arguments"]["warmth"] == 100
 
 
-def test_light_level_third_attempt_message_includes_snark_and_prompt(
+def test_light_level_third_attempt_message_is_snark_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     forced = LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL[11]
@@ -92,8 +92,8 @@ def test_light_level_third_attempt_message_includes_snark_and_prompt(
         lambda: forced,
     )
     message = light_level_third_attempt_message()
-    assert forced in message
-    assert "Pick a command below" in message
+    assert message == forced
+    assert LIGHT_LEVEL_FALLBACK_PROMPT not in message
 
 
 def test_agent_third_light_attempt_includes_snark_without_llm(
@@ -114,5 +114,8 @@ def test_agent_third_light_attempt_includes_snark_without_llm(
     orchestrator.respond("still no", conversation_id=conversation_id)
     content, _, _, actions = orchestrator.respond("again", conversation_id=conversation_id)
     assert forced in content
-    assert "Pick a command below" in content
-    assert actions
+    assert LIGHT_LEVEL_FALLBACK_PROMPT not in content
+    assert actions is not None
+    assert len(actions) == len(LIGHT_LEVEL_FALLBACK_ACTIONS)
+    labels = {action["label"] for action in actions}
+    assert labels == {"On", "Off", "Warm", "Cool", "Brighter", "Dimmer"}
