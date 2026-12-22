@@ -19,6 +19,16 @@ def test_normalize_satellite_room_light() -> None:
     assert normalize_voice_command("satellite the room light to 40%") == "set the room light to 40%"
 
 
+def test_normalize_satellite_room_light_preserves_level_adjectives() -> None:
+    assert normalize_voice_command("satellite the room light warmer") == "set the room light warmer"
+    assert normalize_voice_command("satellite the room light cooler") == "set the room light cooler"
+    assert normalize_voice_command("satellite the room light") == "set the room light"
+
+
+def test_make_the_light_warmer_not_rewritten_to_set_room_light() -> None:
+    assert normalize_voice_command("make the light warmer") == "make the light warmer"
+
+
 def test_normalize_set_lite() -> None:
     assert normalize_voice_command("set lite brightness 30") == "set light brightness 30"
 

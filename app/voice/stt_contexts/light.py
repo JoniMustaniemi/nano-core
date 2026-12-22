@@ -94,6 +94,10 @@ _WARMTH_PARAM_STT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
+_LIGHT_LEVEL_TAIL = (
+    r"(?P<tail>(?:\s+(?:warmer|cooler|cool|warm|bright(?:er)?|dim(?:mer)?|darker|brighten))+)?"
+)
+
 _LIGHT_PHRASE_STT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
@@ -106,16 +110,28 @@ _LIGHT_PHRASE_STT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
 
 VOICE_COMMAND_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        re.compile(r"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?light\b"),
-        "set the room light",
+        re.compile(
+            rf"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?light\b{_LIGHT_LEVEL_TAIL}",
+            re.IGNORECASE,
+        ),
+        r"set the room light\g<tail>",
     ),
     (
-        re.compile(r"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?lamp\b"),
-        "set the room lamp",
+        re.compile(
+            rf"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?lamp\b{_LIGHT_LEVEL_TAIL}",
+            re.IGNORECASE,
+        ),
+        r"set the room lamp\g<tail>",
     ),
     (re.compile(r"\bset\s+lite\b"), "set light"),
     (re.compile(r"\bsat\s+light\b"), "set light"),
-    (re.compile(r"\bsatellite\b"), "set light"),
+    (
+        re.compile(
+            r"\bsatellite\b(?!\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)\b)",
+            re.IGNORECASE,
+        ),
+        "set light",
+    ),
 )
 
 

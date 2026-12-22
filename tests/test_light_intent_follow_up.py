@@ -7,6 +7,7 @@ from helpers.agent_fixtures import agent_respond, patch_agent
 
 from app.assistant.pending import pending_interactions
 from app.assistant.rules.room_light import (
+    is_set_room_light_request,
     mentions_light_word,
     needs_light_intent_clarification,
     parse_light_follow_up_command,
@@ -79,6 +80,12 @@ def test_clarification_route_starts_light_level_interaction() -> None:
     decision = plan_light_intent_clarification_route("help with the light")
     assert decision.mode == "interaction"
     assert decision.interaction == "light_level"
+
+
+def test_make_the_light_warmer_is_actionable_level_request() -> None:
+    assert parse_light_level_args("make the light warmer") == {"warmth": 100}
+    assert is_set_room_light_request("make the light warmer") is True
+    assert needs_light_intent_clarification("make the light warmer") is False
 
 
 @pytest.mark.parametrize(
