@@ -14,6 +14,7 @@ from app.assistant.flows.service_restart import ServiceRestartInteractionHandler
 from app.assistant.flows.timer import TimerInteractionHandler
 from app.assistant.flows.update import UpdateInteractionHandler
 from app.assistant.flows.wipe import WipeInteractionHandler
+from app.assistant.light_level_fallback import LightFollowUpAction
 from app.assistant.pending import pending_interactions
 from app.assistant.response_composer import ResponseComposer
 from app.assistant.response_pipeline import finalize_response
@@ -110,7 +111,7 @@ class AgentOrchestrator:
         source: Literal["command"] | None = None,
         tool_id: str | None = None,
         arguments: dict[str, Any] | None = None,
-    ) -> tuple[str, bool, RoomLightUiState | None]:
+    ) -> tuple[str, bool, RoomLightUiState | None, list[LightFollowUpAction] | None]:
         if mode == "chat":
             try:
                 return self._respond_chat(message, conversation_id=conversation_id)
@@ -146,7 +147,7 @@ class AgentOrchestrator:
 
     def _respond_chat(
         self, message: str, *, conversation_id: str
-    ) -> tuple[str, bool, RoomLightUiState | None]:
+    ) -> tuple[str, bool, RoomLightUiState | None, list[LightFollowUpAction] | None]:
         settings = get_settings()
         user_activity.touch()
         activity.working(
@@ -189,7 +190,7 @@ class AgentOrchestrator:
 
     def compose_and_persist(
         self, *, client: LLMClient, source: ResponseSource
-    ) -> tuple[str, bool, RoomLightUiState | None]:
+    ) -> tuple[str, bool, RoomLightUiState | None, list[LightFollowUpAction] | None]:
         return self._finalize(client=client, source=source)
 
     def _resolve_source(
@@ -296,11 +297,12 @@ class AgentOrchestrator:
         client: LLMClient,
         source: ResponseSource,
         standby_source: str = "assistant.orchestrator",
-    ) -> tuple[str, bool, RoomLightUiState | None]:
+    ) -> tuple[str, bool, RoomLightUiState | None, list[LightFollowUpAction] | None]:
         content, speak = finalize_response(
             client,
             source,
             composer=self.composer,
             standby_source=standby_source,
         )
-        return content, speak, source.room_light
+        actions = list(source.light_follow_up_actions) if source.light_follow_up_actions else None
+        return content, speak, source.room_light, actions

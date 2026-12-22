@@ -17,7 +17,16 @@ class RoomLightUiState(BaseModel):
     warmth: int | None = Field(default=None, ge=0, le=100)
 
 
+class LightFollowUpAction(BaseModel):
+    id: str
+    label: str
+    tool_id: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    message: str
+
+
 class ChatResponse(BaseModel):
     content: str
     speak: bool = True
     room_light: RoomLightUiState | None = None
+    light_follow_up_actions: list[LightFollowUpAction] | None = None

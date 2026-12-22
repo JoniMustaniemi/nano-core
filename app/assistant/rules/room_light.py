@@ -18,6 +18,12 @@ if TYPE_CHECKING:
 
 _ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:lighting|(?:light|lamp)s?)"
 _LIGHT_DOMAIN_WORD = r"(?:lighting|lights?|lamps?)"
+_LIGHT_TOPIC = rf"(?:{_ROOM_LIGHT_FIXTURE}|{_LIGHT_DOMAIN_WORD})"
+_LIGHT_CONVERSATIONAL_LEAD_IN = (
+    r"(?:let'?s|lets|can we|could we|can you|could you|please|how about|i want to|we should)\s+"
+)
+_LIGHT_CONTROL_VERBS = r"(?:change|alter|adjust|fix|modify|tweak|update)"
+_LIGHT_DISCUSSION_ABOUT = r"(?:talk|chat|speak|think)\s+about"
 
 
 _DIRECTIONAL_WARMTH_LEVEL = re.compile(
@@ -346,6 +352,22 @@ def mentions_light_word(message: str) -> bool:
     return bool(_LIGHT_WORD.search(lowered))
 
 
+def mentions_conversational_light_intent(message: str) -> bool:
+    """
+    True for conversational openers about room lighting (talk/discuss/adjust the lighting).
+    """
+    lowered = " ".join(message.lower().split())
+    if not mentions_light_word(message):
+        return False
+    patterns = (
+        rf"\b{_LIGHT_DISCUSSION_ABOUT}\s+{_LIGHT_TOPIC}\b",
+        rf"(?:{_LIGHT_CONVERSATIONAL_LEAD_IN})?discuss(?:\s+about)?\s+{_LIGHT_TOPIC}\b",
+        rf"(?:{_LIGHT_CONVERSATIONAL_LEAD_IN})?{_LIGHT_CONTROL_VERBS}\s+{_LIGHT_TOPIC}\b",
+        rf"(?:{_LIGHT_CONVERSATIONAL_LEAD_IN}){_LIGHT_DISCUSSION_ABOUT}\s+{_LIGHT_TOPIC}\b",
+    )
+    return any(re.search(pattern, lowered) for pattern in patterns)
+
+
 def is_actionable_light_request(message: str) -> bool:
     """True when the message is a concrete on/off/level light command."""
     from app.assistant.rules.intents import (
@@ -372,10 +394,7 @@ def needs_light_intent_clarification(message: str) -> bool:
         return False
     if is_actionable_light_request(message):
         return False
-    if re.search(
-        rf"\b(?:change|alter|adjust|fix|modify|tweak|update)\s+{_ROOM_LIGHT_FIXTURE}\b",
-        lowered,
-    ):
+    if mentions_conversational_light_intent(message):
         return True
     # Indicator / narrative mentions, not room-light control intent.
     if re.search(r"\bstatus\s+lights?\b", lowered):

@@ -5,9 +5,11 @@ from unittest.mock import MagicMock
 import pytest
 from helpers.agent_fixtures import agent_respond, patch_agent
 
+from app.assistant.agent_router import AgentRouter
 from app.assistant.pending import pending_interactions
 from app.assistant.rules.room_light import (
     is_set_room_light_request,
+    mentions_conversational_light_intent,
     mentions_light_word,
     needs_light_intent_clarification,
     parse_light_follow_up_command,
@@ -78,6 +80,24 @@ def test_parse_light_level_follow_up_does_not_require_light_noun() -> None:
 
 def test_clarification_route_starts_light_level_interaction() -> None:
     decision = plan_light_intent_clarification_route("help with the light")
+    assert decision.mode == "interaction"
+    assert decision.interaction == "light_level"
+
+
+@pytest.mark.parametrize(
+    "message",
+    (
+        "let's talk about lighting",
+        "let's adjust the lighting",
+        "can we discuss the lighting",
+        "lets talk about the lighting",
+    ),
+)
+def test_conversational_lighting_routes_to_light_level(message: str) -> None:
+    assert mentions_light_word(message)
+    assert mentions_conversational_light_intent(message)
+    assert needs_light_intent_clarification(message)
+    decision = AgentRouter().decide(message, conversation_id="lighting-opener", history=[])
     assert decision.mode == "interaction"
     assert decision.interaction == "light_level"
 

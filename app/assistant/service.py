@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from app.assistant.orchestrator import AgentOrchestrator
-from app.llm.schemas import ChatResponse
+from app.llm.schemas import ChatResponse, LightFollowUpAction
 from app.runtime.activity import activity
 from app.runtime.status_copy import (
     STANDBY_DETAIL_WAITING,
@@ -28,7 +28,7 @@ class AssistantService:
         arguments: dict[str, Any] | None = None,
     ) -> ChatResponse:
         conversation_id = "chat-default" if mode == "chat" else "default"
-        content, speak, room_light = self.orchestrator.respond(
+        content, speak, room_light, light_actions = self.orchestrator.respond(
             message,
             conversation_id=conversation_id,
             mode=mode,
@@ -36,7 +36,15 @@ class AssistantService:
             tool_id=tool_id,
             arguments=arguments,
         )
-        return ChatResponse(content=content, speak=speak, room_light=room_light)
+        follow_up_actions = (
+            [LightFollowUpAction(**action) for action in light_actions] if light_actions else None
+        )
+        return ChatResponse(
+            content=content,
+            speak=speak,
+            room_light=room_light,
+            light_follow_up_actions=follow_up_actions,
+        )
 
     def wake_response(self) -> ChatResponse:
         user_activity.touch()

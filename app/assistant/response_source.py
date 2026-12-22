@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from app.assistant.light_level_fallback import LightFollowUpAction
 from app.llm.schemas import RoomLightUiState
 from app.runtime.status_copy import choose_confused_response
 
@@ -33,6 +34,7 @@ class ResponseSource:
     skip_enrichment: bool = False
     confirmation_action: ConfirmationAction | None = None
     room_light: RoomLightUiState | None = None
+    light_follow_up_actions: tuple[LightFollowUpAction, ...] | None = None
 
 
 def answer_source(
@@ -97,6 +99,7 @@ def follow_up_source(
     user_message: str,
     facts: str,
     conversation_id: str = "default",
+    light_follow_up_actions: tuple[LightFollowUpAction, ...] | None = None,
 ) -> ResponseSource:
     """
     Build a follow-up response source.
@@ -114,6 +117,7 @@ def follow_up_source(
         user_message=user_message,
         facts=facts,
         conversation_id=conversation_id,
+        light_follow_up_actions=light_follow_up_actions,
     )
 
 

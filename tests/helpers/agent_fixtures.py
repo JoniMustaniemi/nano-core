@@ -10,7 +10,7 @@ ALIGNED_RESPONSE = '{"aligned": true, "problems": []}'
 def agent_respond(message: str, *, conversation_id: str = "default") -> str:
     from app.assistant.orchestrator import AgentOrchestrator
 
-    content, _speak, _room_light = AgentOrchestrator().respond(
+    content, _speak, _room_light, _actions = AgentOrchestrator().respond(
         message, conversation_id=conversation_id
     )
     return content

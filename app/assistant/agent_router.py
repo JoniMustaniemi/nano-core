@@ -215,11 +215,11 @@ class AgentRouter:
         if is_turn_room_light_off_request(message):
             return RouteDecision(mode="tool", tool_name="turn_room_light_off", tool_args={})
 
-        if is_set_room_light_request(message):
-            return plan_set_room_light_route(message)
-
         if needs_light_intent_clarification(message):
             return plan_light_intent_clarification_route(message)
+
+        if is_set_room_light_request(message):
+            return plan_set_room_light_route(message)
 
         if is_capability_question(message):
             return RouteDecision(mode="capabilities")

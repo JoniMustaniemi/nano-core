@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.assistant.light_level_fallback import (
+    LIGHT_LEVEL_FALLBACK_ACTIONS,
+    LIGHT_LEVEL_INVALID_BEFORE_BUTTONS,
+    light_level_third_attempt_message,
+)
 from app.assistant.pending import PendingInteraction, pending_interactions
 from app.assistant.response_source import (
     ResponseSource,
@@ -45,7 +50,7 @@ class LightInteractionHandler:
         pending_interactions.set(
             conversation_id=conversation_id,
             kind="light_level",
-            payload={},
+            payload={"invalid_attempts": 0},
         )
         activity.standby(
             title=NEEDS_DETAIL_TITLE,
@@ -151,8 +156,24 @@ class LightInteractionHandler:
                 conversation_id=conversation_id,
             )
 
+        pending = pending_interactions.get(conversation_id)
+        payload = dict((pending.payload if pending else {}) or {})
         command = parse_light_follow_up_command(message)
         if command is None:
+            invalid_attempts = int(payload.get("invalid_attempts", 0)) + 1
+            payload["invalid_attempts"] = invalid_attempts
+            pending_interactions.set(
+                conversation_id=conversation_id,
+                kind="light_level",
+                payload=payload,
+            )
+            if invalid_attempts >= LIGHT_LEVEL_INVALID_BEFORE_BUTTONS:
+                return follow_up_source(
+                    user_message=user_message,
+                    facts=light_level_third_attempt_message(),
+                    conversation_id=conversation_id,
+                    light_follow_up_actions=LIGHT_LEVEL_FALLBACK_ACTIONS,
+                )
             return follow_up_source(
                 user_message=user_message,
                 facts=f"I did not catch that. {_LIGHT_INTENT_CLARIFICATION}",

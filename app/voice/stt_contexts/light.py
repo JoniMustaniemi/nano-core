@@ -188,6 +188,18 @@ def light_context_matches_broad(prepared_lower: str) -> bool:
         return True
     if re.search(r"\blights?\s+(?:on|off)\b", prepared_lower):
         return True
+    if re.search(
+        r"\b(?:talk|chat|discuss|speak|think)\s+about\s+"
+        r"(?:lighting|(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:lights?|lamps?))\b",
+        prepared_lower,
+    ):
+        return True
+    if re.search(
+        r"\b(?:let'?s|lets|can we|could we)\s+(?:adjust|change|alter|discuss|talk about)\s+"
+        r"(?:lighting|(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:lights?|lamps?))\b",
+        prepared_lower,
+    ):
+        return True
     return False
 
 
