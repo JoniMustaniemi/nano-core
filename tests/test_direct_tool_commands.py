@@ -96,8 +96,11 @@ def test_parse_set_room_light_args_set_the_light_warmer() -> None:
 def test_parse_light_level_follow_up_phrases() -> None:
     """Bare level replies after a light adjustment prompt (same parser as follow-up UI)."""
     assert parse_set_room_light_args("set the light warmer") == {"warmth": 100}
+    assert parse_set_room_light_args("set the light to warmer") == {"warmth": 100}
     assert parse_set_room_light_args("set the brightness to 75") == {"brightness": 75}
     assert parse_set_room_light_args("set the warm to 75") == {"warmth": 75}
+    assert parse_set_room_light_args("cool the light") == {"warmth": 0}
+    assert parse_set_room_light_args("warm the light") == {"warmth": 100}
 
 
 def test_parse_set_room_light_args_cool_and_warm_short_levels() -> None:

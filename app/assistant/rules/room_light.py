@@ -143,7 +143,17 @@ def parse_light_level_args(message: str) -> dict[str, int]:
         if lights_tone is not None:
             args["warmth"] = 100 if lights_tone.group(1).lower().startswith("warm") else 0
         elif re.search(
-            r"\bset\s+(?:the\s+)?light\s+(?:to\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+            r"\b(?:warm|warmer)\s+(?:the\s+)?(?:(?:room|ceiling)\s+)?(?:light|lamp)s?\b",
+            lowered,
+        ):
+            args["warmth"] = 100
+        elif re.search(
+            r"\b(?:cool|cooler)\s+(?:the\s+)?(?:(?:room|ceiling)\s+)?(?:light|lamp)s?\b",
+            lowered,
+        ):
+            args["warmth"] = 0
+        elif re.search(
+            r"\bset\s+(?:the\s+)?light\s+(?:to\s+)?(?:a\s+)?(?:more\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
             lowered,
         ):
             tone = re.search(
