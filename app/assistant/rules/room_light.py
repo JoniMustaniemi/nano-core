@@ -95,9 +95,11 @@ def parse_light_level_args(message: str) -> dict[str, int]:
     if "warmth" not in args:
         warmth_numeric_patterns = (
             r"\bwarmth\s+(?:to\s+)?(\d{1,3})\s*%?",
+            r"\b(?:the\s+)?warm(?:th)?\s+to\s+(\d{1,3})\s*%?",
             r"\b(\d{1,3})\s*%\s*warmth\b",
             r"\bwarm(?:er)?\s+(?:to\s+)?(\d{1,3})\s*%?",
             r"\bcool(?:er)?\s+(?:to\s+)?(\d{1,3})\s*%?",
+            r"\b(?:warm|cool)\s+(\d{1,3})\s*%?",
             r"\b(\d{1,3})\s*%\s*(?:warm|cool)\b",
             r"\btone\s+(?:to\s+)?(\d{1,3})\s*%?",
             r"\bwarm\s+white\s+(?:to\s+)?(\d{1,3})\s*%?",
@@ -113,7 +115,9 @@ def parse_light_level_args(message: str) -> dict[str, int]:
     brightness_patterns = (
         r"\b(\d{1,3})\s*%\s*brightness\b",
         r"\bbrightness\s+(?:to\s+)?(\d{1,3})\s*%?",
-        r"\b(?:light|lamp)\s+to\s+(\d{1,3})\s*%",
+        r"\bset\s+(?:the\s+)?brightness\s+to\s+(\d{1,3})\s*%?",
+        r"\b(?:light|lamp)s?\s+to\s+(\d{1,3})\s*%",
+        r"\blights?\s+to\s+(\d{1,3})\s*%",
         r"\bset\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\s+to\s+(\d{1,3})\s*%",
     )
     for pattern in brightness_patterns:
@@ -124,8 +128,41 @@ def parse_light_level_args(message: str) -> dict[str, int]:
                 args["brightness"] = clamped
             break
 
+    if "brightness" not in args:
+        if re.search(r"\bdim\s+(?:the\s+)?(?:(?:room|ceiling)\s+)?lights?\b", lowered):
+            args["brightness"] = 25
+        elif re.search(r"\b(?:increase|raise|brighten)\s+(?:the\s+)?brightness\b", lowered):
+            args["brightness"] = 100
+
     if "warmth" not in args:
-        if re.search(r"\bwarm(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b", lowered):
+        lights_tone = re.search(
+            r"\b(?:set|make|turn|adjust)?\s*(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?lights?\s+"
+            r"(?:to\s+)?(?:a\s+)?(?:more\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+            lowered,
+        )
+        if lights_tone is not None:
+            args["warmth"] = 100 if lights_tone.group(1).lower().startswith("warm") else 0
+        elif re.search(
+            r"\bset\s+(?:the\s+)?light\s+(?:to\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+            lowered,
+        ):
+            tone = re.search(
+                r"\bset\s+(?:the\s+)?light\s+(?:to\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+                lowered,
+            )
+            if tone is not None:
+                args["warmth"] = 100 if tone.group(1).lower().startswith("warm") else 0
+        elif re.search(
+            r"\b(?:set|make)\s+(?:the\s+)?lights?\s+(?:to\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+            lowered,
+        ):
+            tone = re.search(
+                r"\b(?:set|make)\s+(?:the\s+)?lights?\s+(?:to\s+)?(warmer|warm(?:er)?|cooler|cool(?:er)?)\b",
+                lowered,
+            )
+            if tone is not None:
+                args["warmth"] = 100 if tone.group(1).lower().startswith("warm") else 0
+        elif re.search(r"\bwarm(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b", lowered):
             args["warmth"] = 100
         elif re.search(r"\bcool(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b", lowered):
             args["warmth"] = 0
@@ -140,9 +177,7 @@ def parse_light_level_args(message: str) -> dict[str, int]:
             and not re.search(rf"\b{_ROOM_LIGHT_FIXTURE}\b", lowered)
         ):
             args["warmth"] = 0
-        elif re.search(r"\b(?:warmer|warmth)\b", lowered) and not re.search(
-            rf"\b{_ROOM_LIGHT_FIXTURE}\b", lowered
-        ):
+        elif re.search(r"\b(?:warmer|warmth)\b", lowered):
             if (
                 not re.search(r"\bwarmth\s+\d", lowered)
                 and not _DIRECTIONAL_WARMTH_LEVEL.search(lowered)
