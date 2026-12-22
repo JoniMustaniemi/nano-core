@@ -4,7 +4,11 @@ import pytest
 from helpers.agent_fixtures import ShouldNotBeCalledClient, agent_respond, patch_agent
 from helpers.voice_announce import silence_announce_voice
 
-from app.voice.transcript_normalize import normalize_voice_command
+from app.assistant.rules.room_light import parse_set_room_light_args
+from app.voice.transcript_normalize import (
+    normalize_voice_command,
+    utterance_has_light_domain_context,
+)
 
 
 def test_normalize_satellite_brightness() -> None:
@@ -25,6 +29,20 @@ def test_normalize_worm_warmth_level() -> None:
 
 def test_normalize_worth_warmth_level() -> None:
     assert normalize_voice_command("worth 55") == "warmth 55"
+
+
+def test_normalize_warmth_parameter_mishearings() -> None:
+    assert normalize_voice_command("womth 30") == "warmth 30"
+    assert normalize_voice_command("wharmth 45") == "warmth 45"
+    assert normalize_voice_command("walmth to 60") == "warmth to 60"
+    assert normalize_voice_command("warmt 25") == "warmth 25"
+    assert normalize_voice_command("womp 10") == "warmth 10"
+    assert normalize_voice_command("warm th 40") == "warmth 40"
+    assert normalize_voice_command("50% worth") == "50% warmth"
+    assert normalize_voice_command("set the worm to 70") == "set the warmth to 70"
+    assert normalize_voice_command("set the wouldn't to 70") == "set the warmth to 70"
+    assert normalize_voice_command("wouldn't 40") == "warmth 40"
+    assert normalize_voice_command("wwarmth five") == "warmth 5"
 
 
 def test_normalize_walmart_as_warmer() -> None:
@@ -48,6 +66,33 @@ def test_normalize_coaler_as_cooler() -> None:
 def test_skips_unrelated_satellite_topic() -> None:
     raw = "tell me about satellites in orbit"
     assert normalize_voice_command(raw) == raw
+
+
+def test_light_domain_context_detection() -> None:
+    assert utterance_has_light_domain_context("brightness 50")
+    assert utterance_has_light_domain_context("set the room light warmer")
+    assert utterance_has_light_domain_context("wouldn't 40")
+    assert not utterance_has_light_domain_context("I wouldn't do that")
+    assert not utterance_has_light_domain_context("the weather is warm today")
+
+
+def test_light_context_multi_parameter_utterances() -> None:
+    assert normalize_voice_command("brightness wouldn't 50") == "brightness warmth 50"
+    assert normalize_voice_command("brightness wouldn't fifty") == "brightness warmth 50"
+    assert normalize_voice_command("make the light warm") == "make the light warmer"
+    assert parse_set_room_light_args(normalize_voice_command("make the light warm")) == {
+        "warmth": 100
+    }
+    assert parse_set_room_light_args("set the light brightness 60 and wouldn't 30") == {
+        "brightness": 60,
+        "warmth": 30,
+    }
+
+
+def test_non_light_utterances_skip_warmth_mishearing_fixes() -> None:
+    assert normalize_voice_command("I wouldn't do that") == "I wouldn't do that"
+    assert normalize_voice_command("wouldn't you agree") == "wouldn't you agree"
+    assert normalize_voice_command("the worm turned") == "the worm turned"
 
 
 def test_agent_respond_satellite_brightness_without_llm(

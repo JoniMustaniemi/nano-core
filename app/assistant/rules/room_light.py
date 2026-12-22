@@ -3,12 +3,13 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Any
 
+from app.common.spoken_numbers import replace_spoken_numbers
 from app.home.light_catalog import (
     LightTargetAmbiguous,
     LightTargetResolved,
     resolve_light_target,
 )
-from app.voice.transcript_normalize import apply_warmth_direction_stt_fixes
+from app.voice.transcript_normalize import normalize_light_stt
 
 if TYPE_CHECKING:
     from app.assistant.agent_router import RouteDecision
@@ -76,7 +77,7 @@ def parse_light_level_args(message: str) -> dict[str, int]:
     """
     Extract brightness and warmth percentages from a light level adjustment message.
     """
-    lowered = apply_warmth_direction_stt_fixes(message)
+    lowered = replace_spoken_numbers(normalize_light_stt(message))
     args: dict[str, int] = {}
 
     directional_warmth = _DIRECTIONAL_WARMTH_LEVEL.search(lowered)

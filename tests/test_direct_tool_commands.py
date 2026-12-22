@@ -45,6 +45,18 @@ def test_parse_set_room_light_args_warmer_with_level() -> None:
     assert args == {"warmth": 20}
 
 
+def test_parse_set_room_light_args_warmth_spoken_digits() -> None:
+    assert parse_set_room_light_args("warmth zero") == {"warmth": 0}
+    assert parse_set_room_light_args("warmth five") == {"warmth": 5}
+    assert parse_set_room_light_args("brightness fifty") == {"brightness": 50}
+
+
+def test_parse_set_room_light_args_warmth_stt_variants() -> None:
+    assert parse_set_room_light_args("wharmth 35") == {"warmth": 35}
+    assert parse_set_room_light_args("womth to 40") == {"warmth": 40}
+    assert parse_set_room_light_args("set the worth to 55") == {"warmth": 55}
+
+
 def test_parse_set_room_light_args_cooler_with_level_variants() -> None:
     assert parse_set_room_light_args("cooler 20") == {"warmth": 20}
 

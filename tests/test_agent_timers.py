@@ -552,6 +552,7 @@ def test_agent_reports_ambiguous_timer_rename_without_model(monkeypatch, tmp_pat
 def test_parse_timer_cancel_args_matches_id_phrase() -> None:
     assert parse_timer_cancel_args("Cancel timer 2") == {"timer_id": 2}
     assert parse_timer_cancel_args("Cancel timer 2.") == {"timer_id": 2}
+    assert parse_timer_cancel_args("Cancel timer two") == {"timer_id": 2}
     assert parse_timer_cancel_args("Cancel timers.") is None
 
 

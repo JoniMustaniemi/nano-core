@@ -9,6 +9,7 @@ from app.common.duration import (
     extract_duration_seconds,
     humanize_duration_seconds,
 )
+from app.common.spoken_numbers import replace_spoken_numbers
 
 TIMER_REQUEST_TRIGGERS: tuple[str, ...] = (
     "timer",
@@ -229,7 +230,7 @@ def normalize_rename_command_message(message: str) -> str:
     Returns:
         Trimmed message with normalized quotes and trailing punctuation removed.
     """
-    normalized = message.strip()
+    normalized = replace_spoken_numbers(message.strip())
     normalized = normalized.replace("\u201c", '"').replace("\u201d", '"')
     normalized = normalized.replace("\u2018", "'").replace("\u2019", "'")
     while normalized and normalized[-1] in ".!":

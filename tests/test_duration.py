@@ -1,30 +1,11 @@
 from app.common.duration import (
     _normalize_unit,
-    _words_to_number,
     extract_duration_args,
     extract_duration_seconds,
     humanize_duration_seconds,
     parse_duration_phrase,
     parse_duration_to_seconds,
 )
-
-
-def test_words_to_number() -> None:
-    cases = [
-        ("zero", 0),
-        ("one", 1),
-        ("a", 1),
-        ("an", 1),
-        ("hundred", 100),
-        ("one hundred", 100),
-        ("five hundred", 500),
-        ("twenty one", 21),
-        ("twenty-one", 21),
-        ("not a number", None),
-        ("", None),
-    ]
-    for raw, expected in cases:
-        assert _words_to_number(raw) == expected
 
 
 def test_normalize_unit() -> None:

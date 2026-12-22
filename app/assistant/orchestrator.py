@@ -25,6 +25,7 @@ from app.assistant.rules import (
 )
 from app.assistant.tool_executor import ToolExecutor
 from app.assistant.tool_runner import ToolRunner
+from app.common.spoken_numbers import replace_spoken_numbers
 from app.config import get_settings
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
@@ -202,6 +203,7 @@ class AgentOrchestrator:
         tool_id: str | None = None,
         tool_arguments: dict[str, Any] | None = None,
     ) -> ResponseSource:
+        message = replace_spoken_numbers(message)
         direct = resolve_direct_tool(
             message=message,
             source=command_source,

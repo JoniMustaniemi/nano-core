@@ -1,92 +1,38 @@
 from __future__ import annotations
 
-import re
-
-_HOME_COMMAND_HINT = re.compile(
-    r"\b(?:"
-    r"brightness|warmth|dim|brighter|cooler|coolness|warmer|cool|warm|tone|"
-    r"on|off|percent|light|lamp|room|ceiling|worm|worth|walmarts?|warmmer|wormer|warners?|watermels?|"
-    r"farmers?|formers?|burma|baltimore|larimer|coalers?|coulers?|"
-    r"\d{1,3}"
-    r")\b",
-    re.IGNORECASE,
+import app.voice.stt_contexts  # noqa: F401  — registers default STT contexts
+from app.common.spoken_numbers import replace_spoken_numbers
+from app.voice.stt_contexts.light import (
+    apply_light_voice_replacements,
+    utterance_has_light_domain_context,
 )
+from app.voice.stt_contexts.registry import normalize_stt_contexts, utterance_has_any_context
 
-_WARMTH_STT_FIXES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\bwwarmth\b"), "warmth"),
-    (re.compile(r"\bworm\s+(\d{1,3})"), r"warmth \1"),
-    (re.compile(r"\bworth\s+(\d{1,3})"), r"warmth \1"),
-    (re.compile(r"\bwalmarts?\b"), "warmer"),
-    (re.compile(r"\bwal\s*marts?\b"), "warmer"),
-    (re.compile(r"\bwarmmers?\b"), "warmer"),
-    (re.compile(r"\bwormers?\b"), "warmer"),
-    (re.compile(r"\bwar\s+mers?\b"), "warmer"),
-    (re.compile(r"\bwarm\s+ers?\b"), "warmer"),
-    (re.compile(r"\bwarners?\b"), "warmer"),
-    (re.compile(r"\bwatermels?\b"), "warmer"),
-    (re.compile(r"\bfarmers?\b"), "warmer"),
-    (re.compile(r"\bformers?\b"), "warmer"),
-    (re.compile(r"\bburma\b"), "warmer"),
-    (re.compile(r"\bbaltimore\b"), "warmer"),
-    (re.compile(r"\blarimer\b"), "warmer"),
-    (re.compile(r"\bcoalers?\b"), "cooler"),
-    (re.compile(r"\bcoulers?\b"), "cooler"),
-    (re.compile(r"\bcool\s+ers?\b"), "cooler"),
-)
+
+def normalize_light_stt(text: str) -> str:
+    """Apply light-context STT fixes when the utterance matches the light domain."""
+    return normalize_stt_contexts(text, only="light")
 
 
 def apply_warmth_direction_stt_fixes(text: str) -> str:
-    """Rewrite common mis-hearings of warmer/cooler/warmth levels."""
-    lowered = " ".join(text.lower().split())
-    if not lowered:
-        return lowered
-    for pattern, replacement in _WARMTH_STT_FIXES:
-        lowered = pattern.sub(replacement, lowered)
-    return lowered
-
-
-_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (
-        re.compile(r"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?light\b"),
-        "set the room light",
-    ),
-    (
-        re.compile(r"\bsatellite\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?lamp\b"),
-        "set the room lamp",
-    ),
-    (re.compile(r"\bset\s+lite\b"), "set light"),
-    (re.compile(r"\bsat\s+light\b"), "set light"),
-    (re.compile(r"\bsatellite\b"), "set light"),
-)
-
-
-def _looks_like_home_light_command(message: str) -> bool:
-    """Return whether STT text plausibly targets lights (avoids 'satellites in space')."""
-    lowered = " ".join(message.lower().split())
-    if not lowered:
-        return False
-    if _HOME_COMMAND_HINT.search(lowered):
-        return True
-    if re.search(r"\b(?:turn|lights?)\s+(?:on|off)\b", lowered):
-        return True
-    if re.search(r"\blights?\s+(?:on|off)\b", lowered):
-        return True
-    return False
+    """Backward-compatible alias for ``normalize_light_stt``."""
+    return normalize_light_stt(text)
 
 
 def normalize_voice_command(transcript: str) -> str:
     """
-    Apply domain-specific fixes for common Vosk mis-hearings on light commands.
+    Apply domain-specific fixes for common Vosk mis-hearings on voice commands.
 
-    Only runs when the utterance looks like a home/light command.
+    Context-specific corrections are driven by the STT context registry.
     """
     cleaned = " ".join(transcript.split())
     if not cleaned:
         return cleaned
-    if not _looks_like_home_light_command(cleaned):
+    cleaned = replace_spoken_numbers(cleaned)
+    if not utterance_has_any_context(cleaned):
         return cleaned
 
-    normalized = apply_warmth_direction_stt_fixes(cleaned)
-    for pattern, replacement in _REPLACEMENTS:
-        normalized = pattern.sub(replacement, normalized)
+    normalized = normalize_stt_contexts(cleaned)
+    if utterance_has_light_domain_context(cleaned):
+        normalized = apply_light_voice_replacements(normalized)
     return normalized
