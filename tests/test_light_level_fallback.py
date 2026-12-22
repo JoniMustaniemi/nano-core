@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 from helpers.agent_fixtures import ShouldNotBeCalledClient, patch_agent
 
 from app.assistant.light_level_fallback import (
     LIGHT_LEVEL_FALLBACK_ACTIONS,
-    LIGHT_LEVEL_THIRD_ATTEMPT_SNARK,
+    LIGHT_LEVEL_FALLBACK_PROMPT,
+    LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL,
     light_level_third_attempt_message,
+    pick_light_level_third_attempt_snark,
 )
 from app.assistant.orchestrator import AgentOrchestrator
 from app.assistant.pending import pending_interactions
@@ -17,6 +21,25 @@ def clear_pending() -> None:
     pending_interactions.reset()
     yield
     pending_interactions.reset()
+
+
+def test_light_level_snark_pool_has_twenty_entries() -> None:
+    assert len(LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL) == 20
+    assert len(set(LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL)) == 20
+    for line in LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL:
+        assert line.strip()
+        assert len(line) < 200
+        assert "—" not in line
+        assert "–" not in line
+
+
+def test_pick_light_level_third_attempt_snark_returns_pool_member(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forced = LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL[7]
+    monkeypatch.setattr(random, "choice", lambda pool: forced)
+    assert pick_light_level_third_attempt_snark() == forced
+    assert pick_light_level_third_attempt_snark() in LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL
 
 
 def test_light_level_invalid_twice_returns_text_only() -> None:
@@ -45,7 +68,12 @@ def test_light_level_third_invalid_returns_snark_and_buttons() -> None:
     orchestrator.respond("huh", conversation_id=conversation_id)
     content, _, _, actions = orchestrator.respond("what", conversation_id=conversation_id)
 
-    assert LIGHT_LEVEL_THIRD_ATTEMPT_SNARK in content
+    snark_used = next(
+        (line for line in LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL if line in content),
+        None,
+    )
+    assert snark_used is not None
+    assert LIGHT_LEVEL_FALLBACK_PROMPT in content
     assert actions is not None
     assert len(actions) == len(LIGHT_LEVEL_FALLBACK_ACTIONS)
     labels = {action["label"] for action in actions}
@@ -55,9 +83,16 @@ def test_light_level_third_invalid_returns_snark_and_buttons() -> None:
     assert warm["arguments"]["warmth"] == 100
 
 
-def test_light_level_third_attempt_message_includes_snark_and_prompt() -> None:
+def test_light_level_third_attempt_message_includes_snark_and_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forced = LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL[11]
+    monkeypatch.setattr(
+        "app.assistant.light_level_fallback.pick_light_level_third_attempt_snark",
+        lambda: forced,
+    )
     message = light_level_third_attempt_message()
-    assert LIGHT_LEVEL_THIRD_ATTEMPT_SNARK in message
+    assert forced in message
     assert "Pick a command below" in message
 
 
@@ -67,11 +102,17 @@ def test_agent_third_light_attempt_includes_snark_without_llm(
 ) -> None:
     client = ShouldNotBeCalledClient()
     patch_agent(monkeypatch, client=client, tmp_path=tmp_path)
+    forced = LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL[3]
+    monkeypatch.setattr(
+        "app.assistant.light_level_fallback.pick_light_level_third_attempt_snark",
+        lambda: forced,
+    )
     orchestrator = AgentOrchestrator()
     conversation_id = "agent-light-fallback"
     orchestrator.respond("let's talk about lighting", conversation_id=conversation_id)
     orchestrator.respond("nope", conversation_id=conversation_id)
     orchestrator.respond("still no", conversation_id=conversation_id)
     content, _, _, actions = orchestrator.respond("again", conversation_id=conversation_id)
-    assert LIGHT_LEVEL_THIRD_ATTEMPT_SNARK in content
+    assert forced in content
+    assert "Pick a command below" in content
     assert actions

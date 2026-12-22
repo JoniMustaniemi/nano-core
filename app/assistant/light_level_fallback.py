@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from typing import Any, TypedDict
 
 # Failed light-level replies before on-screen command buttons are offered.
@@ -63,11 +64,38 @@ LIGHT_LEVEL_FALLBACK_PROMPT = (
     "Pick a command below, or say brightness, warmth, warmer, cooler, or turn the light off."
 )
 
-LIGHT_LEVEL_THIRD_ATTEMPT_SNARK = (
-    "Take three — I'll show you the buttons, since we're clearly not vibing on words."
+LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL: tuple[str, ...] = (
+    "This is take three, so I'll show you the buttons since we're clearly not vibing on words.",
+    "That's strike three, so let's tap instead of guessing what I heard.",
+    "Okay, words and I are taking a break. Here come the buttons.",
+    "I'm clearly overthinking your lighting poetry, so buttons it is.",
+    "Your light commands are creative, and my ears are humble, so here's Plan B.",
+    "Three swings and no match, so I'll stop pretending I'm a mind reader.",
+    "Let's call it a draw. You keep the vibe, and I'll bring the buttons.",
+    "I tried my best with English, and now I'm switching to buttons.",
+    "Apparently we're speaking different dialects of light, so tap one below.",
+    "My translator for mood lighting just quit. Buttons incoming.",
+    "Three mystery answers in a row, and I'd be frustrated too, so let's make this easy.",
+    "I'll own that one. My listening and your phrasing aren't syncing yet.",
+    "You're patient and I'm stubborn, so let's let the buttons do the talking.",
+    "No shame in round three. I'll meet you halfway with actual buttons.",
+    "I keep hearing ambition and not brightness, so here's the cheat sheet.",
+    "Let's skip the verbal tennis match and go straight to the good part.",
+    "Third time's the charm, but not for guessing, so pick a button instead.",
+    "I'm not mad, just mildly confused, and buttons will fix us right up.",
+    "We gave words a fair shot. Now I'll be quiet and point at the buttons.",
+    "Your lighting intent is art and my STT is science, so buttons bridge the gap.",
 )
+
+# First pool line; kept for UI fallbacks that mirror a default snark tone.
+LIGHT_LEVEL_THIRD_ATTEMPT_SNARK = LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL[0]
+
+
+def pick_light_level_third_attempt_snark() -> str:
+    """Return one short third-attempt quip, rotating randomly across the pool."""
+    return random.choice(LIGHT_LEVEL_THIRD_ATTEMPT_SNARK_POOL)
 
 
 def light_level_third_attempt_message() -> str:
     """Spoken and shown assistant line before fallback buttons."""
-    return f"{LIGHT_LEVEL_THIRD_ATTEMPT_SNARK} {LIGHT_LEVEL_FALLBACK_PROMPT}"
+    return f"{pick_light_level_third_attempt_snark()} {LIGHT_LEVEL_FALLBACK_PROMPT}"
