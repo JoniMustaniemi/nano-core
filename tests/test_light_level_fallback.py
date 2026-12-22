@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from unittest.mock import MagicMock
 
 import pytest
 from helpers.agent_fixtures import ShouldNotBeCalledClient, patch_agent
@@ -33,6 +34,33 @@ def test_light_level_snark_pool_has_twenty_entries() -> None:
         assert len(line) < 200
         assert "—" not in line
         assert "–" not in line
+
+
+@pytest.mark.parametrize("action", LIGHT_LEVEL_FALLBACK_ACTIONS, ids=lambda item: item["id"])
+def test_fallback_command_fast_path_uses_chip_tool_and_args(action: dict[str, object]) -> None:
+    direct = resolve_direct_tool(
+        message=action["message"],
+        source="command",
+        tool_id=action["tool_id"],
+        arguments=action["arguments"],
+    )
+    assert direct is not None
+    assert direct.tool_name == action["tool_id"]
+    assert direct.args == action["arguments"]
+
+
+def test_fallback_phrase_overrides_mismatched_command_arguments() -> None:
+    """Warm/cool chips must not inherit slider args from a generic command envelope."""
+    warm = next(item for item in LIGHT_LEVEL_FALLBACK_ACTIONS if item["id"] == "warm")
+    direct = resolve_direct_tool(
+        message=warm["message"],
+        source="command",
+        tool_id="set_room_light",
+        arguments={"brightness": 10, "warmth": 10, "light_id": "room"},
+    )
+    assert direct is not None
+    assert direct.tool_name == "set_room_light"
+    assert direct.args == warm["arguments"]
 
 
 @pytest.mark.parametrize(
@@ -113,6 +141,46 @@ def test_light_level_third_attempt_message_is_snark_only(
     message = light_level_third_attempt_message()
     assert message == forced
     assert LIGHT_LEVEL_FALLBACK_PROMPT not in message
+
+
+def test_light_level_fallback_command_clears_pending_and_returns_no_actions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("AWOX_BRIDGE_ENABLED", "true")
+    monkeypatch.setenv("AWOX_BRIDGE_BASE_URL", "http://127.0.0.1:8087")
+    get_settings.cache_clear()
+
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.content = b'{"ok": true}'
+    response.json.return_value = {"ok": True}
+    monkeypatch.setattr(
+        "app.integrations.awox_bridge.client.httpx.post",
+        MagicMock(return_value=response),
+    )
+    conversation_id = "light-fallback-finalize"
+    pending_interactions.set(
+        conversation_id=conversation_id,
+        kind="light_level",
+        payload={"invalid_attempts": 3},
+    )
+    warm = next(action for action in LIGHT_LEVEL_FALLBACK_ACTIONS if action["id"] == "warm")
+    orchestrator = AgentOrchestrator()
+    content, _, _, actions = orchestrator.respond(
+        warm["message"],
+        conversation_id=conversation_id,
+        source="command",
+        tool_id=warm["tool_id"],
+        arguments=dict(warm["arguments"]),
+    )
+
+    assert pending_interactions.get(conversation_id) is None
+    assert actions is None
+    assert "warmth" in content.lower() or "adjusted" in content.lower()
+    get_settings.cache_clear()
 
 
 def test_agent_third_light_attempt_includes_snark_without_llm(

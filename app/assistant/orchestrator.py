@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from app.assistant.agent_router import AgentRouter, RouteDecision
 from app.assistant.answer_executor import AnswerExecutor
-from app.assistant.direct_tool_commands import resolve_direct_tool
+from app.assistant.direct_tool_commands import ROOM_LIGHT_FAST_PATH_TOOLS, resolve_direct_tool
 from app.assistant.dispatch import InteractionDispatcher, RouteDispatcher
 from app.assistant.flows.chat import AgentChatFlow
 from app.assistant.flows.light import LightInteractionHandler
@@ -212,6 +212,13 @@ class AgentOrchestrator:
             arguments=tool_arguments,
         )
         if direct is not None:
+            pending = pending_interactions.get(conversation_id)
+            if (
+                direct.tool_name in ROOM_LIGHT_FAST_PATH_TOOLS
+                and pending is not None
+                and pending.kind == "light_level"
+            ):
+                pending_interactions.clear(conversation_id)
             decision = RouteDecision(
                 mode="tool",
                 tool_name=direct.tool_name,

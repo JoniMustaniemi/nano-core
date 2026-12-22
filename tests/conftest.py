@@ -55,12 +55,13 @@ def disable_background_jobs(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture(autouse=True)
 def isolate_google_calendar_credentials(
     monkeypatch: pytest.MonkeyPatch,
-    tmp_path_factory: pytest.TempPathFactory,
+    tmp_path: Path,
 ) -> None:
     """Point Google Calendar auth files at empty temp paths so tests stay offline."""
     from app.config import get_settings
 
-    credentials_dir = tmp_path_factory.mktemp("google-credentials")
+    credentials_dir = tmp_path / "google-credentials"
+    credentials_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setenv("GOOGLE_TOKEN_PATH", str(credentials_dir / "token.json"))
     monkeypatch.setenv("GOOGLE_CREDENTIALS_PATH", str(credentials_dir / "credentials.json"))
     get_settings.cache_clear()

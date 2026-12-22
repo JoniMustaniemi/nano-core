@@ -98,6 +98,20 @@ def _match_phrase_intent(message: str) -> DirectToolInvocation | None:
     return None
 
 
+def _invocation_from_light_level_fallback(message: str) -> DirectToolInvocation | None:
+    """Round-three chip phrases → tool invocation (single source: light_level_fallback)."""
+    fallback = resolve_light_level_fallback_tool(message)
+    if fallback is None:
+        return None
+    tool_name, args = fallback
+    if tool_name not in ROOM_LIGHT_FAST_PATH_TOOLS:
+        return None
+    normalized_args = _normalize_tool_arguments(args)
+    if tool_name == "set_room_light" and "light_id" not in normalized_args:
+        normalized_args.setdefault("light_id", "room")
+    return DirectToolInvocation(tool_name, normalized_args)
+
+
 def resolve_direct_tool(
     *,
     message: str,
@@ -109,10 +123,15 @@ def resolve_direct_tool(
     Resolve a room-light quick command without the LLM planner.
 
     Priority:
-    1. source=command with allowlisted tool_id
-    2. Exact registry ui_message match (Home quick commands)
-    3. Phrase intent matchers (voice / paraphrase)
+    1. Round-three fallback chip phrases (authoritative tool_id + args)
+    2. source=command with allowlisted tool_id (non-fallback quick commands)
+    3. Exact registry ui_message match (Home quick commands)
+    4. Phrase intent matchers (voice / paraphrase)
     """
+    fallback_invocation = _invocation_from_light_level_fallback(message)
+    if fallback_invocation is not None:
+        return fallback_invocation
+
     if source == "command" and tool_id in ROOM_LIGHT_FAST_PATH_TOOLS:
         args = _normalize_tool_arguments(arguments)
         if tool_id == "set_room_light" and "light_id" not in args:
@@ -124,14 +143,5 @@ def resolve_direct_tool(
     ui_match = _match_ui_tool_message(message)
     if ui_match is not None:
         return ui_match
-
-    fallback = resolve_light_level_fallback_tool(message)
-    if fallback is not None:
-        tool_name, args = fallback
-        if tool_name in ROOM_LIGHT_FAST_PATH_TOOLS:
-            normalized_args = _normalize_tool_arguments(args)
-            if tool_name == "set_room_light" and "light_id" not in normalized_args:
-                normalized_args.setdefault("light_id", "room")
-            return DirectToolInvocation(tool_name, normalized_args)
 
     return _match_phrase_intent(message)
