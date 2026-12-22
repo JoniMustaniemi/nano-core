@@ -85,6 +85,31 @@ def test_parse_set_room_light_args_orphan_warmer_still_max() -> None:
     assert args == {"warmth": 100}
 
 
+def test_parse_set_room_light_args_lights_to_warmer() -> None:
+    assert parse_set_room_light_args("set lights to warmer") == {"warmth": 100}
+
+
+def test_parse_set_room_light_args_set_the_light_warmer() -> None:
+    assert parse_set_room_light_args("set the light warmer") == {"warmth": 100}
+
+
+def test_parse_light_level_follow_up_phrases() -> None:
+    """Bare level replies after a light adjustment prompt (same parser as follow-up UI)."""
+    assert parse_set_room_light_args("set the light warmer") == {"warmth": 100}
+    assert parse_set_room_light_args("set the brightness to 75") == {"brightness": 75}
+    assert parse_set_room_light_args("set the warm to 75") == {"warmth": 75}
+
+
+def test_parse_set_room_light_args_cool_and_warm_short_levels() -> None:
+    assert parse_set_room_light_args("cool 50") == {"warmth": 50}
+    assert parse_set_room_light_args("warm 20") == {"warmth": 20}
+
+
+def test_parse_set_room_light_args_dim_and_brightness_phrases() -> None:
+    assert parse_set_room_light_args("dim the light") == {"brightness": 25}
+    assert parse_set_room_light_args("set brightness to 40") == {"brightness": 40}
+
+
 def test_is_set_room_light_request_rejects_generic_brightness() -> None:
     assert is_set_room_light_request("What is brightness?") is False
 
