@@ -16,7 +16,8 @@ from app.voice.transcript_normalize import normalize_light_stt
 if TYPE_CHECKING:
     from app.assistant.agent_router import RouteDecision
 
-_ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?"
+_ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:lighting|(?:light|lamp)s?)"
+_LIGHT_DOMAIN_WORD = r"(?:lighting|lights?|lamps?)"
 
 
 _DIRECTIONAL_WARMTH_LEVEL = re.compile(
@@ -124,7 +125,8 @@ def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str
         r"\bset\s+(?:the\s+)?brightness\s+to\s+(\d{1,3})\s*%?",
         r"\b(?:light|lamp)s?\s+to\s+(\d{1,3})\s*%",
         r"\blights?\s+to\s+(\d{1,3})\s*%",
-        r"\bset\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\s+to\s+(\d{1,3})\s*%",
+        rf"\bset\s+{_ROOM_LIGHT_FIXTURE}\s+to\s+(\d{{1,3}})\s*%",
+        r"\blighting\s+to\s+(\d{1,3})\s*%",
     )
     for pattern in brightness_patterns:
         match = re.search(pattern, lowered)
@@ -135,7 +137,10 @@ def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str
             break
 
     if "brightness" not in args:
-        if re.search(r"\bdim\s+(?:the\s+)?(?:(?:room|ceiling)\s+)?lights?\b", lowered):
+        if re.search(
+            rf"\bdim\s+(?:the\s+)?(?:(?:room|ceiling)\s+)?{_LIGHT_DOMAIN_WORD}\b",
+            lowered,
+        ):
             args["brightness"] = 25
         elif re.search(r"\b(?:increase|raise|brighten)\s+(?:the\s+)?brightness\b", lowered):
             args["brightness"] = 100
@@ -318,16 +323,16 @@ def is_set_room_light_request(message: str) -> bool:
         return False
     control_patterns = (
         rf"\b(?:set|satellite)\s+{_ROOM_LIGHT_FIXTURE}\b",
-        r"\b(?:dim|brighten)\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?\b",
-        r"\b(?:room\s+)?(?:light|lamp)\s+(?:to\s+)?\d+\s*%",
+        rf"\b(?:dim|brighten)\s+(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?{_LIGHT_DOMAIN_WORD}\b",
+        rf"\b(?:room\s+)?{_LIGHT_DOMAIN_WORD}\s+(?:to\s+)?\d+\s*%",
         r"\b\d+\s*%\s*brightness\b",
-        r"\b(?:warm|cool)(?:er)?\s+(?:white\s+)?(?:room\s+)?(?:light|lamp)s?\b",
+        rf"\b(?:warm|cool)(?:er)?\s+(?:white\s+)?(?:room\s+)?{_LIGHT_DOMAIN_WORD}\b",
         r"\b(?:warmth|brightness)\b",
     )
     return any(re.search(pattern, lowered) for pattern in control_patterns)
 
 
-_LIGHT_WORD = re.compile(r"\b(?:lights?|lamps?)\b", re.IGNORECASE)
+_LIGHT_WORD = re.compile(rf"\b{_LIGHT_DOMAIN_WORD}\b", re.IGNORECASE)
 
 _LIGHT_INTENT_CLARIFICATION = (
     "Tell me how to adjust the light: brightness, warmth, warmer, cooler, "
@@ -336,7 +341,7 @@ _LIGHT_INTENT_CLARIFICATION = (
 
 
 def mentions_light_word(message: str) -> bool:
-    """True when the utterance names a light or lamp as its own word (not e.g. highlight)."""
+    """True when the utterance names lights, lamps, or lighting (not e.g. highlighting)."""
     lowered = " ".join(message.lower().split())
     return bool(_LIGHT_WORD.search(lowered))
 
@@ -367,6 +372,11 @@ def needs_light_intent_clarification(message: str) -> bool:
         return False
     if is_actionable_light_request(message):
         return False
+    if re.search(
+        rf"\b(?:change|alter|adjust|fix|modify|tweak|update)\s+{_ROOM_LIGHT_FIXTURE}\b",
+        lowered,
+    ):
+        return True
     # Indicator / narrative mentions, not room-light control intent.
     if re.search(r"\bstatus\s+lights?\b", lowered):
         return False

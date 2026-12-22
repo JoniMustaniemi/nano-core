@@ -7,6 +7,8 @@ from helpers.agent_fixtures import agent_respond, patch_agent
 
 from app.assistant.pending import pending_interactions
 from app.assistant.rules.room_light import (
+    mentions_light_word,
+    needs_light_intent_clarification,
     parse_light_follow_up_command,
     parse_light_follow_up_turn_off,
     parse_light_follow_up_turn_on,
@@ -77,6 +79,34 @@ def test_clarification_route_starts_light_level_interaction() -> None:
     decision = plan_light_intent_clarification_route("help with the light")
     assert decision.mode == "interaction"
     assert decision.interaction == "light_level"
+
+
+@pytest.mark.parametrize(
+    "message",
+    (
+        "alter the lighting",
+        "change the lights",
+        "change the light",
+        "adjust the lighting",
+        "fix the lights",
+        "modify the room lighting",
+        "help with the lighting",
+    ),
+)
+def test_vague_light_phrases_need_clarification(message: str) -> None:
+    assert mentions_light_word(message)
+    assert needs_light_intent_clarification(message)
+
+
+@pytest.mark.parametrize(
+    "message",
+    (
+        "highlighting the document",
+        "tell me a story about a status light",
+    ),
+)
+def test_non_room_light_phrases_skip_clarification(message: str) -> None:
+    assert not needs_light_intent_clarification(message)
 
 
 def test_agent_clarify_then_follow_up_dim(

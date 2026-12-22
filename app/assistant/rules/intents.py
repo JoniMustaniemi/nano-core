@@ -178,7 +178,7 @@ def should_answer_without_tools(message: str) -> bool:
     return any(trigger in lowered for trigger in DIRECT_ANSWER_TRIGGERS)
 
 
-_ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:light|lamp)s?"
+_ROOM_LIGHT_FIXTURE = r"(?:the\s+)?(?:room\s+)?(?:ceiling\s+)?(?:lighting|(?:light|lamp)s?)"
 
 
 def is_turn_room_light_on_request(message: str) -> bool:

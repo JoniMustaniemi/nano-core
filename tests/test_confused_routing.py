@@ -84,6 +84,16 @@ def test_agent_returns_light_clarification_without_llm(monkeypatch, tmp_path) ->
     assert content not in CONFUSED_RESPONSES
 
 
+def test_agent_clarifies_natural_lighting_phrases_without_llm(monkeypatch, tmp_path) -> None:
+    client = NoCallClient()
+    patch_agent(monkeypatch, client=client, tmp_path=tmp_path)
+
+    for phrase in ("alter the lighting", "change the lights", "change the light"):
+        content = agent_respond(phrase, conversation_id=f"light-{phrase}")
+        assert "adjust the light" in content.lower(), phrase
+        assert content not in CONFUSED_RESPONSES, phrase
+
+
 def test_agent_router_returns_planner_when_tool_keywords_match() -> None:
     decision = AgentRouter().decide(
         "What's the weather?",

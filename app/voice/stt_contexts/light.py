@@ -15,7 +15,7 @@ _PRIORITY_WARMTH = re.compile(
     r"\bwarm\s+th\b",
     re.IGNORECASE,
 )
-_PRIORITY_LIGHT = re.compile(r"\b(?:lights?|lamps?)\b", re.IGNORECASE)
+_PRIORITY_LIGHT = re.compile(r"\b(?:lighting|lights?|lamps?)\b", re.IGNORECASE)
 _PRIORITY_TONE = re.compile(
     r"\b(?:"
     r"warmer|cooler|coolness|dim(?:mer)?|brighter|tone|"
