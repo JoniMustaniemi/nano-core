@@ -69,6 +69,47 @@ def choose_wake_ack_response() -> str:
     return random.choice(WAKE_ACK_RESPONSES)
 
 
+PROCESSING_STILL_WORKING_RESPONSES = (
+    "Still on it.",
+    "Hang tight. I am not done yet.",
+    "Still working. Thanks for waiting.",
+    "This is taking a moment longer than I would like.",
+    "I am still crunching on that.",
+    "Not frozen, just thinking.",
+    "Bear with me a bit longer.",
+    "Still at it. I have not wandered off.",
+    "Working through it. Almost does not mean done yet.",
+    "Still processing your request.",
+    "I am on it, just past the quick part.",
+    "Give me another moment, still working.",
+    "Still here. Good answers take a second.",
+    "I am not stuck; this step is just slow.",
+    "Still running the play.",
+    "Thanks for your patience, still working.",
+    "Hold on. I am threading the needle.",
+    "Still on task.",
+    "Longer than expected, but I am on it.",
+    "Still cooking.",
+    "I hear the silence. I am still working.",
+    "Not done yet, worth doing right.",
+    "Still grinding away at that.",
+    "I am with you, just need another beat.",
+    "Still working it out.",
+)
+
+
+def choose_processing_still_working_response(*, avoid: str | None = None) -> str:
+    """Return a mid-flight reassurance line when a request runs past the UI notice threshold."""
+    pool = PROCESSING_STILL_WORKING_RESPONSES
+    if not pool:
+        return RECEIVED_DETAIL
+    if avoid and len(pool) > 1:
+        choices = [line for line in pool if line != avoid]
+        if choices:
+            return random.choice(choices)
+    return random.choice(pool)
+
+
 VOICE_TRANSCRIBE_ACK_RESPONSES = (
     "Give me a moment.",
     "One moment.",
@@ -355,6 +396,7 @@ def client_copy_payload() -> dict[str, object]:
         "receivedTitle": RECEIVED_TITLE,
         "receivedDetail": RECEIVED_DETAIL,
         "transcribeAckPool": list(VOICE_TRANSCRIBE_ACK_RESPONSES),
+        "processingStillWorkingPool": list(PROCESSING_STILL_WORKING_RESPONSES),
         "idleResponse": "How can I help?",
         "defaultNoAnswer": "no",
     }

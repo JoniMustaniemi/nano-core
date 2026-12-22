@@ -183,6 +183,58 @@ def test_light_level_fallback_command_clears_pending_and_returns_no_actions(
     get_settings.cache_clear()
 
 
+def test_light_level_attempt_counter_resets_after_fallback_button(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    monkeypatch.setenv("AWOX_BRIDGE_ENABLED", "true")
+    monkeypatch.setenv("AWOX_BRIDGE_BASE_URL", "http://127.0.0.1:8087")
+    get_settings.cache_clear()
+
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.content = b'{"ok": true}'
+    response.json.return_value = {"ok": True}
+    monkeypatch.setattr(
+        "app.integrations.awox_bridge.client.httpx.post",
+        MagicMock(return_value=response),
+    )
+    conversation_id = "light-fallback-counter-reset"
+    orchestrator = AgentOrchestrator()
+    orchestrator.respond("adjust the lighting", conversation_id=conversation_id)
+    orchestrator.respond("umm", conversation_id=conversation_id)
+    orchestrator.respond("huh", conversation_id=conversation_id)
+    orchestrator.respond("what", conversation_id=conversation_id)
+    pending_before = pending_interactions.get(conversation_id)
+    assert pending_before is not None
+    assert int(pending_before.payload.get("invalid_attempts", 0)) >= 3
+
+    warm = next(action for action in LIGHT_LEVEL_FALLBACK_ACTIONS if action["id"] == "warm")
+    orchestrator.respond(
+        warm["message"],
+        conversation_id=conversation_id,
+        source="command",
+        tool_id=warm["tool_id"],
+        arguments=dict(warm["arguments"]),
+    )
+    assert pending_interactions.get(conversation_id) is None
+
+    orchestrator.respond("let's talk about the light", conversation_id=conversation_id)
+    pending_after = pending_interactions.get(conversation_id)
+    assert pending_after is not None
+    assert pending_after.payload.get("invalid_attempts") == 0
+
+    content, _, _, actions = orchestrator.respond("garbage-once", conversation_id=conversation_id)
+    assert actions is None
+    assert "did not catch" in content.lower()
+    pending_retry = pending_interactions.get(conversation_id)
+    assert pending_retry is not None
+    assert pending_retry.payload.get("invalid_attempts") == 1
+    get_settings.cache_clear()
+
+
 def test_agent_third_light_attempt_includes_snark_without_llm(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,

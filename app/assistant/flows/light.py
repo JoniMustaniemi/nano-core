@@ -35,6 +35,13 @@ _LIGHT_LEVEL_DETAIL = "Waiting for how to adjust the light."
 _LIGHT_CANCELLED = "Light adjustment cancelled."
 
 
+def clear_light_level_follow_up(conversation_id: str) -> None:
+    """Drop light_level pending state (including invalid_attempts) after a resolved command."""
+    pending = pending_interactions.get(conversation_id)
+    if pending is not None and pending.kind == "light_level":
+        pending_interactions.clear(conversation_id)
+
+
 class LightInteractionHandler:
     """Handle light target disambiguation and light-intent follow-ups."""
 
@@ -180,7 +187,7 @@ class LightInteractionHandler:
                 conversation_id=conversation_id,
             )
 
-        pending_interactions.clear(conversation_id)
+        clear_light_level_follow_up(conversation_id)
         return self.tool_executor.run(
             user_message=user_message,
             conversation_id=conversation_id,

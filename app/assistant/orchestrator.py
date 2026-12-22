@@ -7,7 +7,7 @@ from app.assistant.answer_executor import AnswerExecutor
 from app.assistant.direct_tool_commands import ROOM_LIGHT_FAST_PATH_TOOLS, resolve_direct_tool
 from app.assistant.dispatch import InteractionDispatcher, RouteDispatcher
 from app.assistant.flows.chat import AgentChatFlow
-from app.assistant.flows.light import LightInteractionHandler
+from app.assistant.flows.light import LightInteractionHandler, clear_light_level_follow_up
 from app.assistant.flows.planner import AgentPlanner
 from app.assistant.flows.reboot import RebootInteractionHandler
 from app.assistant.flows.service_restart import ServiceRestartInteractionHandler
@@ -218,7 +218,7 @@ class AgentOrchestrator:
                 and pending is not None
                 and pending.kind == "light_level"
             ):
-                pending_interactions.clear(conversation_id)
+                clear_light_level_follow_up(conversation_id)
             decision = RouteDecision(
                 mode="tool",
                 tool_name=direct.tool_name,
