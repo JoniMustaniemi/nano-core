@@ -186,6 +186,34 @@ def test_read_file_content_truncates(
     assert content == "abcdef"
 
 
+def test_read_file_content_pdf(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = MagicMock()
+    service.files().get().execute.return_value = {
+        "id": "pdf1",
+        "name": "Spec.pdf",
+        "mimeType": "application/pdf",
+    }
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client.get_drive_service",
+        lambda: service,
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client._download_media",
+        lambda _file_id, _limit: (b"%PDF-1.4 fake", False),
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client.extract_pdf_text",
+        lambda _data: "Extracted PDF body",
+    )
+
+    name, content, truncated = read_file_content("pdf1")
+    assert name == "Spec.pdf"
+    assert content == "Extracted PDF body"
+    assert truncated is False
+
+
 def test_read_file_content_binary_unsupported(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
