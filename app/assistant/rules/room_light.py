@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from app.common.percent import clamp_percent
 from app.common.spoken_numbers import replace_spoken_numbers
 from app.home.light_catalog import (
     LightTargetAmbiguous,
@@ -68,20 +69,6 @@ _WORD_DIRECTIONAL_WARMTH = re.compile(
 )
 
 
-def _clamp_percent(value: object) -> int | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        number = int(value)
-    elif isinstance(value, str) and value.strip().isdigit():
-        number = int(value.strip())
-    else:
-        return None
-    return max(0, min(100, number))
-
-
 def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str, int]:
     """
     Extract brightness and warmth percentages from a light level adjustment message.
@@ -94,14 +81,14 @@ def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str
 
     directional_warmth = _DIRECTIONAL_WARMTH_LEVEL.search(lowered)
     if directional_warmth is not None:
-        clamped = _clamp_percent(int(directional_warmth.group(1)))
+        clamped = clamp_percent(int(directional_warmth.group(1)))
         if clamped is not None:
             args["warmth"] = clamped
 
     if "warmth" not in args:
         word_directional = _WORD_DIRECTIONAL_WARMTH.search(lowered)
         if word_directional is not None:
-            clamped = _clamp_percent(_WORD_WARMTH_NUMBERS.get(word_directional.group(1).lower()))
+            clamped = clamp_percent(_WORD_WARMTH_NUMBERS.get(word_directional.group(1).lower()))
             if clamped is not None:
                 args["warmth"] = clamped
 
@@ -120,7 +107,7 @@ def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str
         for pattern in warmth_numeric_patterns:
             match = re.search(pattern, lowered)
             if match is not None:
-                clamped = _clamp_percent(int(match.group(1)))
+                clamped = clamp_percent(int(match.group(1)))
                 if clamped is not None:
                     args["warmth"] = clamped
                 break
@@ -137,7 +124,7 @@ def parse_light_level_args(message: str, *, follow_up: bool = False) -> dict[str
     for pattern in brightness_patterns:
         match = re.search(pattern, lowered)
         if match is not None:
-            clamped = _clamp_percent(int(match.group(1)))
+            clamped = clamp_percent(int(match.group(1)))
             if clamped is not None:
                 args["brightness"] = clamped
             break

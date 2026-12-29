@@ -14,11 +14,6 @@ def normalize_light_stt(text: str) -> str:
     return normalize_stt_contexts(text, only="light")
 
 
-def apply_warmth_direction_stt_fixes(text: str) -> str:
-    """Backward-compatible alias for ``normalize_light_stt``."""
-    return normalize_light_stt(text)
-
-
 def normalize_voice_command(transcript: str) -> str:
     """
     Apply domain-specific fixes for common Vosk mis-hearings on voice commands.
