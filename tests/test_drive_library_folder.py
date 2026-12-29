@@ -49,6 +49,7 @@ def test_list_selectable_files_scopes_to_nano_folder(
     assert "'nano-folder-id' in parents" in file_call["q"]
     assert "trashed=false" in file_call["q"]
     assert "application/vnd.google-apps.document" in file_call["q"]
+    assert "application/pdf" in file_call["q"]
 
 
 def test_assert_file_in_library_folder_rejects_outside_parent(

@@ -8,10 +8,12 @@ from googleapiclient.http import MediaIoBaseDownload
 
 from app.config import get_settings
 from app.integrations.google_drive.auth import get_drive_service
+from app.integrations.google_drive.pdf_text import PdfTextExtractionError, extract_pdf_text
 
 MIME_GOOGLE_DOC = "application/vnd.google-apps.document"
 MIME_GOOGLE_SHEET = "application/vnd.google-apps.spreadsheet"
 MIME_GOOGLE_SLIDE = "application/vnd.google-apps.presentation"
+MIME_PDF = "application/pdf"
 
 _EXPORT_MIME: dict[str, str] = {
     MIME_GOOGLE_DOC: "text/plain",
@@ -110,6 +112,18 @@ def read_file_content(file_id: str) -> tuple[str, str, bool]:
     if export_mime is not None:
         data, truncated = _download_export(file_id, export_mime, limit)
         return name, _decode_text(data), truncated
+
+    if mime_type == MIME_PDF:
+        data, truncated_download = _download_media(file_id, limit)
+        try:
+            text = extract_pdf_text(data)
+        except PdfTextExtractionError as exc:
+            raise GoogleDriveBinaryNotSupportedError(str(exc)) from exc
+        text_data = text.encode("utf-8")
+        if len(text_data) > limit:
+            clipped, _ = _truncate_bytes(text_data, limit)
+            return name, _decode_text(clipped), True
+        return name, text, truncated_download
 
     if not _is_textual_mime(mime_type):
         raise GoogleDriveBinaryNotSupportedError(

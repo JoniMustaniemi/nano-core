@@ -41,6 +41,7 @@ _SELECTABLE_FILES_MIME_QUERY = (
     "mimeType='application/vnd.google-apps.document' or "
     "mimeType='application/vnd.google-apps.spreadsheet' or "
     "mimeType='application/vnd.google-apps.presentation' or "
+    "mimeType='application/pdf' or "
     "mimeType contains 'text/' or "
     "mimeType='application/json' or "
     "mimeType='application/xml'"

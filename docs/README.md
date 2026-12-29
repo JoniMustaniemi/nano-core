@@ -181,7 +181,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 |-------|----------|
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
-| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (omits blank/untitled placeholders such as “nimetön asiakirja”) |
+| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
 | `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
