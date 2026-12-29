@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.common.percent import clamp_percent
 from app.home.light_catalog import get_light_fixture
 from app.integrations.awox_bridge import (
     AwoxBridgeDisabledError,
@@ -23,20 +24,6 @@ _LIGHT_SET_KEYWORDS = (
     "warm white",
     "cool white",
 )
-
-
-def _clamp_percent(value: object, *, default: int | None = None) -> int | None:
-    if value is None or value == "":
-        return default
-    if isinstance(value, bool):
-        return default
-    if isinstance(value, (int, float)):
-        number = int(value)
-    elif isinstance(value, str) and value.strip().isdigit():
-        number = int(value.strip())
-    else:
-        return default
-    return max(0, min(100, number))
 
 
 def _handle_bridge_error(exc: Exception) -> str:
@@ -81,8 +68,8 @@ def _set_room_light(args: dict[str, Any]) -> str:
             "Only the room light can be controlled for now."
         )
 
-    brightness = _clamp_percent(args.get("brightness"))
-    warmth = _clamp_percent(args.get("warmth"))
+    brightness = clamp_percent(args.get("brightness"))
+    warmth = clamp_percent(args.get("warmth"))
 
     if brightness is None and warmth is None:
         return (

@@ -153,6 +153,24 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 
 Protected routes require `Authorization: Bearer <API_KEY>`. SSE also accepts `?api_key=`.
 
+### API consumers (cross-client)
+
+| Route | nano-ui (browser) | nano-sailfishOS (Callback) | nano-watch-companion |
+|-------|-------------------|-----------------------------|----------------------|
+| `GET /api/health` | Yes | Yes (settings probe) | Yes |
+| `GET /api/chat/wake` | Yes (wake-ack TTS prefetch) | Yes (settings probe with health) | No |
+| `POST /api/chat` | Yes | Yes | No |
+| `GET /api/tool-commands` | Yes | Yes | No |
+| `POST /api/voice` | Yes | No | No |
+| `POST /api/voice/transcribe` | Yes (Android Pi STT) | No | No |
+| `POST /api/voice/command` | No (disabled in UI) | No | No |
+| `GET/PUT /api/voice/mode` | No | No | No |
+| `GET /api/storage` | No (Vault uses local snapshot) | No | No |
+| `GET /api/status`, `GET /api/events` | Yes | No | No |
+| `POST /api/watch/events`, `POST /api/watch/heartbeat` | No | No | Yes |
+
+Do not remove or change behavior of **`GET /api/chat/wake`** without updating Sailfish `NanoClient.probeConnection`.
+
 ### nano-ui Google Drive contract
 
 Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browser `localStorage` (`nano.driveLinks`); nano-core has no link registry.

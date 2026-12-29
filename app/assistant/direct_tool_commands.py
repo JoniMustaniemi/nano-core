@@ -10,6 +10,7 @@ from app.assistant.rules.intents import (
     is_turn_room_light_on_request,
 )
 from app.assistant.rules.room_light import plan_set_room_light_route
+from app.common.percent import clamp_percent
 from app.home.light_catalog import LightTargetResolved, resolve_light_target
 from app.tools.registry import list_ui_tool_commands
 
@@ -32,26 +33,12 @@ def _normalize_command_message(message: str) -> str:
     return " ".join(message.strip().split()).casefold()
 
 
-def _clamp_percent(value: object) -> int | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        number = int(value)
-    elif isinstance(value, str) and value.strip().isdigit():
-        number = int(value.strip())
-    else:
-        return None
-    return max(0, min(100, number))
-
-
 def _normalize_tool_arguments(raw: dict[str, Any] | None) -> dict[str, Any]:
     if not raw:
         return {}
     args: dict[str, Any] = {}
-    brightness = _clamp_percent(raw.get("brightness"))
-    warmth = _clamp_percent(raw.get("warmth"))
+    brightness = clamp_percent(raw.get("brightness"))
+    warmth = clamp_percent(raw.get("warmth"))
     if brightness is not None:
         args["brightness"] = brightness
     if warmth is not None:

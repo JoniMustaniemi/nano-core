@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.common.percent import clamp_percent
 from app.llm.schemas import RoomLightUiState
 
 _STATE: dict[str, bool | int | None] = {
@@ -9,20 +10,6 @@ _STATE: dict[str, bool | int | None] = {
     "brightness": None,
     "warmth": None,
 }
-
-
-def _clamp_percent(value: object) -> int | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, bool):
-        return None
-    if isinstance(value, (int, float)):
-        number = int(value)
-    elif isinstance(value, str) and value.strip().isdigit():
-        number = int(value.strip())
-    else:
-        return None
-    return max(0, min(100, number))
 
 
 def record_room_light_tool_success(tool_name: str, args: dict[str, Any] | None) -> RoomLightUiState:
@@ -43,8 +30,8 @@ def record_room_light_tool_success(tool_name: str, args: dict[str, Any] | None) 
     elif tool_name == "set_room_light":
         _STATE["on"] = True
         patch["on"] = True
-        brightness = _clamp_percent(tool_args.get("brightness"))
-        warmth = _clamp_percent(tool_args.get("warmth"))
+        brightness = clamp_percent(tool_args.get("brightness"))
+        warmth = clamp_percent(tool_args.get("warmth"))
         if brightness is not None:
             _STATE["brightness"] = brightness
             patch["brightness"] = brightness
