@@ -16,7 +16,7 @@ def test_extract_pdf_text_joins_pages(monkeypatch: pytest.MonkeyPatch) -> None:
     reader.pages = [page_one, page_two]
 
     monkeypatch.setattr(
-        "app.integrations.google_drive.pdf_text.PdfReader",
+        "pypdf.PdfReader",
         lambda _buf, strict=False: reader,
     )
 
@@ -30,7 +30,7 @@ def test_extract_pdf_text_rejects_empty_extraction(monkeypatch: pytest.MonkeyPat
     reader.pages = [page]
 
     monkeypatch.setattr(
-        "app.integrations.google_drive.pdf_text.PdfReader",
+        "pypdf.PdfReader",
         lambda _buf, strict=False: reader,
     )
 

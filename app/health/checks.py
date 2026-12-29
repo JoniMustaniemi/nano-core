@@ -174,9 +174,30 @@ def _test_failure_health_check() -> HealthCheckResult:
     )
 
 
+def _python_packages_health_check() -> HealthCheckResult:
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return HealthCheckResult(
+            name="python_packages",
+            ok=False,
+            detail=(
+                "Missing Python package: pypdf. On the Pi run: "
+                "cd /home/nano/nano-core && .venv/bin/pip install -e . && "
+                "sudo systemctl restart nano-core"
+            ),
+        )
+    return HealthCheckResult(
+        name="python_packages",
+        ok=True,
+        detail="Required Python packages are installed.",
+    )
+
+
 _HEALTH_CHECKS: tuple[HealthCheck, ...] = (
     _database_health_check,
     _database_size_health_check,
+    _python_packages_health_check,
     _voice_health_check,
     _llm_health_check,
 )

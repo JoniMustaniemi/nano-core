@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import io
 
-from pypdf import PdfReader
-
 
 class PdfTextExtractionError(ValueError):
     """Raised when PDF bytes cannot be turned into extractable text."""
@@ -13,6 +11,14 @@ def extract_pdf_text(data: bytes) -> str:
     """Return UTF-8 text extracted from a PDF byte blob."""
     if not data:
         raise PdfTextExtractionError("PDF file is empty.")
+
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise PdfTextExtractionError(
+            "PDF support is not installed on the Pi. Run: "
+            "cd /home/nano/nano-core && .venv/bin/pip install -e ."
+        ) from exc
 
     try:
         reader = PdfReader(io.BytesIO(data), strict=False)
