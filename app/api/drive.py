@@ -28,6 +28,8 @@ from app.integrations.google_drive.listing import (
     assert_file_in_library_folder,
     list_selectable_files,
 )
+from app.integrations.google_drive.pdf_export import PdfTextExportResult, export_pdf_to_library_text
+from app.integrations.google_drive.text_files import GoogleDriveWriteError
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.schemas import ChatResponse
 
@@ -55,6 +57,12 @@ class DriveLibraryResponse(BaseModel):
     next_page_token: str | None = None
 
 
+class DriveTextExportInfo(BaseModel):
+    text_file_id: str
+    text_file_name: str
+    created: bool
+
+
 class DriveCacheResponse(BaseModel):
     file_id: str
     name: str
@@ -62,6 +70,7 @@ class DriveCacheResponse(BaseModel):
     cached_at: str
     truncated: bool
     size: int | None = None
+    text_export: DriveTextExportInfo | None = None
 
 
 class DriveCachePutRequest(BaseModel):
@@ -73,7 +82,23 @@ class DriveAskRequest(BaseModel):
     file_url: str | None = None
 
 
-def _cache_response(meta: DriveCacheMeta) -> DriveCacheResponse:
+def _text_export_info(result: PdfTextExportResult | None) -> DriveTextExportInfo | None:
+    if result is None:
+        return None
+    if not result.text_file_id or not result.text_file_name:
+        return None
+    return DriveTextExportInfo(
+        text_file_id=result.text_file_id,
+        text_file_name=result.text_file_name,
+        created=bool(result.text_file_created),
+    )
+
+
+def _cache_response(
+    meta: DriveCacheMeta,
+    *,
+    text_export: PdfTextExportResult | None = None,
+) -> DriveCacheResponse:
     return DriveCacheResponse(
         file_id=meta.file_id,
         name=meta.name,
@@ -81,6 +106,7 @@ def _cache_response(meta: DriveCacheMeta) -> DriveCacheResponse:
         cached_at=meta.cached_at,
         truncated=meta.truncated,
         size=meta.size,
+        text_export=_text_export_info(text_export),
     )
 
 
@@ -98,6 +124,8 @@ def drive_error_to_http(exc: BaseException) -> HTTPException:
         return HTTPException(status_code=403, detail=str(exc))
     if isinstance(exc, GoogleDriveBinaryNotSupportedError):
         return HTTPException(status_code=415, detail=detail)
+    if isinstance(exc, GoogleDriveWriteError):
+        return HTTPException(status_code=403, detail=detail)
     if isinstance(exc, HttpError):
         return HTTPException(status_code=502, detail=detail)
     if isinstance(exc, GoogleDriveIdError):
@@ -157,22 +185,30 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     except GoogleDriveIdError:
         file_id = request.file_id.strip()
 
+    pdf_export: PdfTextExportResult | None = None
     try:
         assert_file_in_library_folder(file_id)
         metadata = get_file_metadata(file_id)
-        name, content, truncated = read_file_content(file_id)
+        mime_type = str(metadata.get("mimeType") or "")
+        if mime_type == "application/pdf":
+            pdf_export = export_pdf_to_library_text(file_id, write_sidecar=True)
+            name = pdf_export.pdf_name
+            content = pdf_export.text
+            truncated = pdf_export.truncated
+        else:
+            name, content, truncated = read_file_content(file_id)
     except (
         GoogleDriveAuthenticationError,
         GoogleDriveNotFoundError,
         GoogleDriveAccessError,
         GoogleDriveBinaryNotSupportedError,
+        GoogleDriveWriteError,
         GoogleDriveFileNotInLibraryFolderError,
         GoogleDriveLibraryFolderNotFoundError,
         HttpError,
     ) as exc:
         raise drive_error_to_http(exc) from exc
 
-    mime_type = str(metadata.get("mimeType") or "")
     size_raw = metadata.get("size")
     size = int(size_raw) if isinstance(size_raw, int) else None
     meta = replace_cache(
@@ -183,7 +219,7 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         truncated=truncated,
         size=size,
     )
-    return _cache_response(meta)
+    return _cache_response(meta, text_export=pdf_export)
 
 
 @router.delete("/cache", status_code=204)
@@ -230,6 +266,50 @@ def read_drive_file_content(file_id: str) -> Response:
         headers["X-Content-Truncated"] = "true"
     headers["X-File-Name"] = name
     return Response(content=content, media_type="text/plain; charset=utf-8", headers=headers)
+
+
+class DrivePdfExportResponse(BaseModel):
+    pdf_file_id: str
+    pdf_name: str
+    text_file_id: str
+    text_file_name: str
+    created: bool
+    truncated: bool
+
+
+@router.post("/files/{file_id}/export-txt", response_model=DrivePdfExportResponse)
+def export_drive_pdf_as_txt(file_id: str) -> DrivePdfExportResponse:
+    """Extract PDF text and mirror it as a ``.txt`` file in the Nano Drive folder."""
+    try:
+        parsed_id = parse_drive_file_id(file_id)
+    except GoogleDriveIdError:
+        parsed_id = file_id.strip()
+
+    try:
+        result = export_pdf_to_library_text(parsed_id, write_sidecar=True)
+    except (
+        GoogleDriveAuthenticationError,
+        GoogleDriveNotFoundError,
+        GoogleDriveAccessError,
+        GoogleDriveBinaryNotSupportedError,
+        GoogleDriveWriteError,
+        GoogleDriveFileNotInLibraryFolderError,
+        GoogleDriveLibraryFolderNotFoundError,
+        HttpError,
+    ) as exc:
+        raise drive_error_to_http(exc) from exc
+
+    if not result.text_file_id or not result.text_file_name:
+        raise HTTPException(status_code=500, detail="PDF export did not produce a text file.")
+
+    return DrivePdfExportResponse(
+        pdf_file_id=result.pdf_file_id,
+        pdf_name=result.pdf_name,
+        text_file_id=result.text_file_id,
+        text_file_name=result.text_file_name,
+        created=bool(result.text_file_created),
+        truncated=result.truncated,
+    )
 
 
 @router.post("/ask", response_model=ChatResponse)

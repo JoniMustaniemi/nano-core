@@ -13,6 +13,7 @@ from app.integrations.google_drive.client import (
 )
 from app.integrations.google_drive.context_store import DriveCacheMissingError
 from app.integrations.google_drive.ids import GoogleDriveIdError
+from app.integrations.google_drive.text_files import GoogleDriveWriteError
 
 CopyKey = Literal[
     "llm_failure",
@@ -25,6 +26,8 @@ CopyKey = Literal[
     "not_found",
     "access_denied",
     "binary_unsupported",
+    "pdf_unreadable",
+    "drive_write_denied",
     "api_failed",
 ]
 
@@ -61,6 +64,14 @@ _MESSAGES: dict[str, dict[CopyKey, str]] = {
         "binary_unsupported": (
             "That file type is not supported. Only text-like files can be read."
         ),
+        "pdf_unreadable": (
+            "Could not read text from this PDF. It may be scanned or image-only, or PDF support "
+            "may be missing on the Pi (`pip install -e .` in nano-core)."
+        ),
+        "drive_write_denied": (
+            "Could not save the extracted text file on Drive. Run `nano-core auth-google` again "
+            "to grant write access for PDF text exports."
+        ),
         "api_failed": "Google Drive API request failed.",
     },
     "fi": {
@@ -89,6 +100,14 @@ _MESSAGES: dict[str, dict[CopyKey, str]] = {
         ),
         "access_denied": ("Google Drive eväsi pääsyn tiedostoon. Tarkista jakaminen ja valtuutus."),
         "binary_unsupported": ("Tiedostotyyppiä ei tueta. Vain tekstimäisiä tiedostoja voi lukea."),
+        "pdf_unreadable": (
+            "PDF:stä ei saatu tekstiä. Se voi olla skannaus tai vain kuvia, tai Pi:llä voi "
+            "puuttua PDF-tuki (nano-core: pip install -e .)."
+        ),
+        "drive_write_denied": (
+            "Tekstitiedostoa ei voitu tallentaa Driveen. Aja `nano-core auth-google` uudelleen, "
+            "jotta Nano voi tallentaa PDF:stä puretun tekstin."
+        ),
         "api_failed": "Google Drive -rajapintapyyntö epäonnistui.",
     },
 }
@@ -116,9 +135,20 @@ def drive_http_detail(exc: BaseException) -> str:
         return drive_user_text("auth")
     if isinstance(exc, GoogleDriveNotFoundError):
         return drive_user_text("not_found")
+    if isinstance(exc, GoogleDriveWriteError):
+        return drive_user_text("drive_write_denied")
     if isinstance(exc, GoogleDriveAccessError):
         return drive_user_text("access_denied")
     if isinstance(exc, GoogleDriveBinaryNotSupportedError):
+        detail = str(exc).strip()
+        lowered = detail.casefold()
+        if detail and (
+            "pdf" in lowered
+            or "pypdf" in lowered
+            or "extractable text" in lowered
+            or "skannaus" in lowered
+        ):
+            return detail
         return drive_user_text("binary_unsupported")
     if isinstance(exc, GoogleDriveIdError):
         return drive_user_text("invalid_file_url")

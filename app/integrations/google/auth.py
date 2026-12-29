@@ -12,6 +12,8 @@ from app.config import get_settings
 GOOGLE_SCOPES = [
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
+    # Create/update .txt sidecars when PDFs are read from the Nano folder.
+    "https://www.googleapis.com/auth/drive.file",
 ]
 
 _AUTH_COMMAND = "`nano-core auth-google` or `nano-core auth-google-calendar`"

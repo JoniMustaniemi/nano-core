@@ -199,13 +199,15 @@ def test_read_file_content_pdf(
         "app.integrations.google_drive.client.get_drive_service",
         lambda: service,
     )
+
+    class _ExportResult:
+        pdf_name = "Spec.pdf"
+        text = "Extracted PDF body"
+        truncated = False
+
     monkeypatch.setattr(
-        "app.integrations.google_drive.client._download_media",
-        lambda _file_id, _limit: (b"%PDF-1.4 fake", False),
-    )
-    monkeypatch.setattr(
-        "app.integrations.google_drive.client.extract_pdf_text",
-        lambda _data: "Extracted PDF body",
+        "app.integrations.google_drive.pdf_export.export_pdf_to_library_text",
+        lambda _file_id, **_: _ExportResult(),
     )
 
     name, content, truncated = read_file_content("pdf1")
