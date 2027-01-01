@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import json
+import re
+
+from app.assistant.prompts import (
+    DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT,
+    DRIVE_ASK_ANSWER_FIX_PROMPT,
+)
+from app.llm.protocol import LLMClient
+
+_SOURCE_CONTEXT_MAX_CHARS = 12_000
+_NONE_MARKERS = frozenset({"NONE", "none", "None", "N/A", "n/a", "N/A."})
+
+
+def _parse_alignment_payload(raw: str) -> dict[str, object] | None:
+    stripped = raw.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        stripped = "\n".join(lines[1:-1] if len(lines) > 2 else lines).strip()
+    try:
+        payload = json.loads(stripped)
+    except json.JSONDecodeError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def judge_drive_answer_alignment(
+    client: LLMClient,
+    question: str,
+    answer: str,
+) -> list[str]:
+    q = question.strip()
+    content = answer.strip()
+    if not q or not content:
+        return []
+    messages = [
+        {"role": "system", "content": DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT},
+        {
+            "role": "user",
+            "content": f"User question:\n{q}\n\nCandidate answer:\n{content}",
+        },
+    ]
+    try:
+        raw = client.complete(messages=messages, max_tokens=220, temperature=0.0).strip()
+    except Exception:
+        return []
+    payload = _parse_alignment_payload(raw)
+    if payload is None or "answers_question" not in payload:
+        return []
+    if payload.get("answers_question") is True:
+        return []
+    problems = payload.get("problems", [])
+    if not isinstance(problems, list):
+        return ["The answer does not address the user's question."]
+    cleaned = [str(problem).strip() for problem in problems if str(problem).strip()]
+    return cleaned or ["The answer does not address the user's question."]
+
+
+def _is_none_marker(text: str) -> bool:
+    stripped = text.strip()
+    if stripped in _NONE_MARKERS or stripped.upper() == "NONE":
+        return True
+    return bool(re.fullmatch(r"n/?a\.?", stripped, flags=re.IGNORECASE))
+
+
+def rewrite_drive_answer_alignment(
+    client: LLMClient,
+    *,
+    question: str,
+    answer: str,
+    problems: list[str],
+    file_name: str | None,
+    source_material: str,
+) -> str:
+    q = question.strip()
+    material = source_material.strip()[:_SOURCE_CONTEXT_MAX_CHARS]
+    if not q or not material or not problems:
+        return answer
+    name = (file_name or "").strip()
+    name_line = f"File: {name}\n\n" if name else ""
+    problem_lines = "\n".join(f"- {line}" for line in problems)
+    user_message = (
+        f"User question:\n{q}\n\n"
+        f"Quality problems:\n{problem_lines}\n\n"
+        f"{name_line}"
+        f"File source material (only facts you may use):\n{material}\n\n"
+        f"Draft answer:\n{answer.strip()}"
+    )
+    try:
+        fixed = client.complete(
+            messages=[
+                {"role": "system", "content": DRIVE_ASK_ANSWER_FIX_PROMPT},
+                {"role": "user", "content": user_message},
+            ],
+            max_tokens=480,
+            temperature=0.2,
+        ).strip()
+    except Exception:
+        return answer
+    if not fixed or _is_none_marker(fixed):
+        return answer
+    return fixed
+
+
+def polish_drive_answer_alignment(
+    client: LLMClient,
+    *,
+    question: str,
+    answer: str,
+    file_name: str | None = None,
+    source_material: str = "",
+) -> str:
+    """
+    Ask the model whether the answer addresses the question; rewrite once if not.
+    """
+    stripped = answer.strip()
+    if not stripped:
+        return answer
+    problems = judge_drive_answer_alignment(client, question, stripped)
+    if not problems:
+        return stripped
+    material = source_material.strip()
+    if not material:
+        return stripped
+    return rewrite_drive_answer_alignment(
+        client,
+        question=question,
+        answer=stripped,
+        problems=problems,
+        file_name=file_name,
+        source_material=material,
+    )

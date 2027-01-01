@@ -6,7 +6,7 @@ def iter_text_chunks(
     *,
     size: int,
     overlap: int,
-    max_chunks: int,
+    max_chunks: int | None,
 ) -> tuple[list[str], bool]:
     """
     Split text into overlapping chunks for map-reduce Drive Q&A.
@@ -19,7 +19,7 @@ def iter_text_chunks(
     if size <= 0:
         raise ValueError("chunk size must be positive")
     overlap = max(0, min(overlap, size - 1))
-    max_chunks = max(1, max_chunks)
+    chunk_cap = max(1, max_chunks) if max_chunks is not None else None
 
     if len(text) <= size:
         return [text], False
@@ -30,7 +30,7 @@ def iter_text_chunks(
     dropped = False
 
     while start < length:
-        if len(chunks) >= max_chunks:
+        if chunk_cap is not None and len(chunks) >= chunk_cap:
             dropped = True
             break
         end = min(start + size, length)

@@ -8,9 +8,14 @@ from app.assistant.flows.drive_ask import (
     DriveAskLlmError,
     answer_from_file_text,
 )
-from app.assistant.prompts import DRIVE_ASK_UNCERTAIN_PROMPT
+from app.assistant.prompts import (
+    DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT,
+    DRIVE_ASK_UNCERTAIN_PROMPT,
+)
 from app.config import get_settings
 from app.llm.providers.shared import unavailable_message
+
+_ALIGNMENT_OK = '{"answers_question": true, "problems": []}'
 
 _UNCERTAIN_LINE = "The file declines to illuminate that topic."
 
@@ -34,7 +39,10 @@ def test_general_knowledge_answer_coerced_to_uncertain_reply(
     client = MagicMock()
 
     def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
-        if messages[0]["content"] == DRIVE_ASK_UNCERTAIN_PROMPT:
+        system = messages[0]["content"]
+        if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
+        if system == DRIVE_ASK_UNCERTAIN_PROMPT:
             return _UNCERTAIN_LINE
         return (
             "A grindstone is for grinding grain. "
@@ -51,12 +59,18 @@ def test_general_knowledge_answer_coerced_to_uncertain_reply(
         question="what is a grindstone",
     )
     assert answer == _UNCERTAIN_LINE
-    assert client.complete.call_count == 2
+    assert client.complete.call_count == 3
 
 
 def test_short_content_single_llm_call(monkeypatch: pytest.MonkeyPatch) -> None:
     client = MagicMock()
-    client.complete.return_value = "Short answer"
+
+    def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
+        if messages[0]["content"] == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
+        return "Short answer"
+
+    client.complete.side_effect = complete_side_effect
     monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
 
     answer = answer_from_file_text(
@@ -66,7 +80,7 @@ def test_short_content_single_llm_call(monkeypatch: pytest.MonkeyPatch) -> None:
         question="What is it?",
     )
     assert answer == "Short answer"
-    assert client.complete.call_count == 1
+    assert client.complete.call_count == 2
 
 
 def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,6 +90,8 @@ def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
         system = messages[0]["content"]
+        if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
         if system == DRIVE_ASK_REDUCE_PROMPT:
             return "Merged final answer"
         return "- extracted fact"
@@ -83,7 +99,7 @@ def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
     client.complete.side_effect = complete_side_effect
     monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
 
-    content = ("segment " * 120).strip()  # well over single-shot limit
+    content = ("lorem ipsum dolor " * 120).strip()  # well over single-shot limit
     answer = answer_from_file_text(
         name="Big",
         content=content,
@@ -98,7 +114,10 @@ def test_all_map_none_skips_inventing(monkeypatch: pytest.MonkeyPatch) -> None:
     client = MagicMock()
 
     def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
-        if messages[0]["content"] == DRIVE_ASK_UNCERTAIN_PROMPT:
+        system = messages[0]["content"]
+        if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
+        if system == DRIVE_ASK_UNCERTAIN_PROMPT:
             return _UNCERTAIN_LINE
         return "NONE"
 
@@ -160,7 +179,10 @@ def test_unavailable_message_raises_on_reduce(monkeypatch: pytest.MonkeyPatch) -
     client = MagicMock()
 
     def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
-        if messages[0]["content"] == DRIVE_ASK_REDUCE_PROMPT:
+        system = messages[0]["content"]
+        if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
+        if system == DRIVE_ASK_REDUCE_PROMPT:
             return unavailable_message()
         return "- a fact"
 

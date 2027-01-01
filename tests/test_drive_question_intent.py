@@ -27,4 +27,5 @@ def test_default_question() -> None:
 def test_definition_question_is_narrow() -> None:
     assert classify_drive_question("what is a grindstone") == "narrow"
     assert classify_drive_question("what kind of penalties?") == "narrow"
+    assert classify_drive_question("explain how sneaking works") == "narrow"
     assert classify_drive_question("what is this file about") == "summary"

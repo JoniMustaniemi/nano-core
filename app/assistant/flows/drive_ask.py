@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 
+from app.assistant.flows.drive_ask_align import polish_drive_answer_alignment
 from app.assistant.flows.drive_ask_quality import (
     answer_uses_outside_knowledge,
     summary_answer_needs_retry,
@@ -20,12 +21,17 @@ from app.config import get_settings
 from app.integrations.google_drive import format_file_content, read_file_content
 from app.integrations.google_drive.chunking import iter_text_chunks
 from app.integrations.google_drive.context_store import load_cache_text
+from app.integrations.google_drive.keyword_context import has_keyword_context_hits
 from app.integrations.google_drive.llm_budget import DriveAskCharLimits, drive_ask_char_limits
 from app.integrations.google_drive.question_intent import (
     DriveQuestionKind,
     classify_drive_question,
 )
-from app.integrations.google_drive.relevant_excerpt import narrow_relevant_excerpt
+from app.integrations.google_drive.relevant_excerpt import (
+    excerpt_matches_question,
+    keyword_search_excerpt,
+    select_relevant_chunks,
+)
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
@@ -179,6 +185,7 @@ def _post_process_answer(
     answer: str,
     file_name: str | None = None,
     messages_for_retry: list[dict[str, str]] | None = None,
+    source_material: str = "",
 ) -> str:
     result = answer.strip()
     if summary_answer_needs_retry(question, result) and messages_for_retry is not None:
@@ -200,6 +207,19 @@ def _post_process_answer(
             temperature=temperature if temperature is not None else 0.3,
         )
 
+    if (
+        source_material.strip()
+        and not _is_drive_no_answer_text(result)
+        and not _is_none_note(result)
+    ):
+        result = polish_drive_answer_alignment(
+            client,
+            question=question,
+            answer=result,
+            file_name=file_name,
+            source_material=source_material,
+        )
+
     return _coerce_file_only_answer(
         client,
         question,
@@ -218,7 +238,7 @@ def _is_drive_no_answer_text(answer: str) -> bool:
     return False
 
 
-def _try_narrow_excerpt_answer(
+def _try_keyword_context_answer(
     *,
     name: str,
     content: str,
@@ -227,12 +247,19 @@ def _try_narrow_excerpt_answer(
     kind: DriveQuestionKind,
     limits: DriveAskCharLimits,
 ) -> str | None:
-    excerpt = narrow_relevant_excerpt(
+    if not has_keyword_context_hits(content, question):
+        return None
+    excerpt = keyword_search_excerpt(
         content,
         question,
         max_chars=limits.single_shot_chars,
     )
     if not excerpt.strip():
+        return None
+    if len(content.strip()) > limits.single_shot_chars and not excerpt_matches_question(
+        excerpt,
+        question,
+    ):
         return None
     partial = truncated or len(excerpt) < len(content.strip())
     try:
@@ -267,8 +294,8 @@ def answer_from_file_text(
         name=name,
         max_output_tokens=output_tokens,
     )
-    if kind == "narrow" and len(content) > limits.single_shot_chars:
-        excerpt_answer = _try_narrow_excerpt_answer(
+    if len(content) > limits.single_shot_chars:
+        excerpt_answer = _try_keyword_context_answer(
             name=name,
             content=content,
             truncated=truncated,
@@ -336,6 +363,7 @@ def _answer_single_shot(
         answer=answer,
         file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
+        source_material=content,
     )
 
 
@@ -349,13 +377,18 @@ def _answer_chunked(
     limits: DriveAskCharLimits,
 ) -> str:
     settings = get_settings()
-    chunks, chunks_dropped = iter_text_chunks(
+    all_chunks, split_dropped = iter_text_chunks(
         content,
         size=limits.chunk_chars,
         overlap=settings.google_drive_ask_chunk_overlap,
+        max_chunks=None,
+    )
+    chunks, rank_dropped = select_relevant_chunks(
+        all_chunks,
+        question,
         max_chunks=settings.google_drive_ask_max_chunks,
     )
-    partial = truncated or chunks_dropped
+    partial = truncated or split_dropped or rank_dropped
     client = get_llm_client()
     notes: list[str] = []
     chunk_prompt = _chunk_system_prompt(kind)
@@ -400,6 +433,7 @@ def _answer_chunked(
         answer=answer,
         file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
+        source_material=_format_collected_notes(notes),
     )
 
 

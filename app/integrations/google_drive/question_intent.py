@@ -45,6 +45,12 @@ _NARROW_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"\bmitä\s+tarkoittaa\b",
         r"\bdefine\b",
         r"\bdefinition\b",
+        r"\bexplain\s+how\b",
+        r"\bhow\s+do(?:es)?\b.+\bwork\b",
+        r"\bhow\s+(?:to|can\s+i)\b",
+        r"\bselitä\s+miten\b",
+        r"\bselitä\s+kuinka\b",
+        r"\bmiten\b.+\btoimii\b",
     )
 )
 
