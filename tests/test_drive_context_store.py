@@ -116,6 +116,27 @@ def test_finish_cache_normalization_stale_after_replace(isolated_drive_cache) ->
         )
 
 
+def test_load_cache_text_restores_full_raw_when_tidy_layer_is_too_short(
+    isolated_drive_cache,
+) -> None:
+    full_extract = "FAVORITES\nPress Y to favorite.\n\n" + ("WORLD MAP\n" * 2000)
+    short_tidy = full_extract[:12_000]
+    replace_cache(
+        file_id="abc1234567890",
+        name="Skyrim.pdf",
+        mime_type="application/pdf",
+        content=short_tidy,
+        truncated=False,
+        raw_content=full_extract,
+        normalization_applied=True,
+    )
+    _, content, _ = load_cache_text()
+    assert content == full_extract
+    healed = load_cache_meta()
+    assert healed.normalization_applied is False
+    assert (isolated_drive_cache / "content.txt").read_text(encoding="utf-8") == full_extract
+
+
 def test_clear_cache_idempotent(isolated_drive_cache) -> None:
     replace_cache(
         file_id="abc1234567890",

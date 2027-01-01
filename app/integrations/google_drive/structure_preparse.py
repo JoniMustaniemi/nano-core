@@ -18,6 +18,51 @@ _MULTI_AMOUNT_ROW = re.compile(
     r"^(.+?)\s+[-\u2013\u2014]+\s+(\d[\d\s,.]*\s*€-?)\s+[-\u2013\u2014]+\s+(\d[\d\s,.]*\s*€-?)",
     re.IGNORECASE,
 )
+_HEADING_CASING_MAX_LEN = 96
+_HEADING_CASING_MAX_WORDS = 14
+
+
+def normalize_line_display_casing(line: str) -> str:
+    """Turn PDF stunt caps (e.g. rAISInG YoUr LEVEL) into normal title casing."""
+    stripped = str(line or "").strip()
+    if not stripped or len(stripped) > _HEADING_CASING_MAX_LEN:
+        return line
+    if stripped.count(".") >= 2 or "://" in stripped:
+        return line
+    letters = [character for character in stripped if character.isalpha()]
+    if len(letters) < 3:
+        return line
+
+    words = stripped.split()
+    if not words or len(words) > _HEADING_CASING_MAX_WORDS:
+        return line
+
+    if stripped.isupper() and "€" not in stripped:
+        return " ".join(part.capitalize() for part in words)
+
+    if not _line_has_stylized_caps(stripped):
+        return line
+    return " ".join(part.capitalize() for part in words)
+
+
+def _line_has_stylized_caps(line: str) -> bool:
+    words = line.split()
+    letters = [character for character in line if character.isalpha()]
+    if len(letters) < 4 or line.islower():
+        return False
+    upper_count = sum(1 for character in letters if character.isupper())
+    upper_ratio = upper_count / len(letters)
+    if upper_ratio > 0.98 or upper_ratio < 0.2:
+        return False
+    for word in words:
+        word_letters = [character for character in word if character.isalpha()]
+        if len(word_letters) < 2:
+            continue
+        if word_letters[0].islower() and any(character.isupper() for character in word_letters[1:]):
+            return True
+        if sum(1 for character in word_letters[1:] if character.isupper()) >= 2:
+            return True
+    return upper_ratio >= 0.35 and len(words) <= 8
 
 
 def detect_content_kind(text: str) -> ContentKind:
@@ -46,6 +91,7 @@ def structure_preparse(text: str) -> str:
             out_lines.append("")
             continue
 
+        stripped = normalize_line_display_casing(stripped)
         cleaned = stripped.replace("€-", "€").replace(_EM_DASH, ":")
         cleaned = re.sub(r"\s{2,}", " ", cleaned)
 

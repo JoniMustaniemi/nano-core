@@ -2,10 +2,24 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.integrations.google_drive.structure_preparse import structure_preparse
+from app.integrations.google_drive.structure_preparse import (
+    normalize_line_display_casing,
+    structure_preparse,
+)
 from app.integrations.google_drive.tidy_quality_gate import tidy_passes_quality_gate
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "drive"
+
+
+def test_normalize_line_display_casing_fixes_pdf_stunt_caps() -> None:
+    assert normalize_line_display_casing("rAISInG YoUr LEVEL") == "Raising Your Level"
+    assert normalize_line_display_casing("CHARACTER MENU") == "Character Menu"
+    assert (
+        normalize_line_display_casing(
+            "Press X to view the local map .",
+        )
+        == "Press X to view the local map ."
+    )
 
 
 def test_structure_preparse_expands_multi_amount_row() -> None:
