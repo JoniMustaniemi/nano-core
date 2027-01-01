@@ -338,6 +338,31 @@ _DRIVE_ASK_UNCERTAIN = _section(
 
 DRIVE_ASK_UNCERTAIN_PROMPT = _section(_DRIVE_ASK_UNCERTAIN)
 
+_DRIVE_ASK_ANSWER_ALIGNMENT = _section(
+    "Judge whether the candidate answer directly addresses the user's question about a file.",
+    "Aligned means the answer is about what the user asked, not a different topic from the file.",
+    "Misaligned examples: discussing unrelated menus or sections, answering a different question, "
+    "or pivoting to unrelated file content while ignoring what was asked.",
+    "An answer that clearly states the available file text does not cover the requested topic is "
+    "aligned when it responds to that specific question.",
+    'Return JSON only: {"answers_question": true|false, "problems": ["..."]}.',
+    "Use an empty problems list when answers_question is true.",
+)
+
+DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT = _section(_DRIVE_ASK_ANSWER_ALIGNMENT)
+
+_DRIVE_ASK_ANSWER_FIX = _section(
+    "The draft answer about a file failed a quality check.",
+    "Rewrite it so it directly answers the user's question using only the file source material below.",
+    "Fix every listed quality problem in a single reply.",
+    "Answer in the same language as the user's question.",
+    "If the source material cannot support an answer, reply with exactly: NONE",
+    "Do not invent facts beyond the source material.",
+    "Return only the fixed answer text.",
+)
+
+DRIVE_ASK_ANSWER_FIX_PROMPT = _section(_DRIVE_ASK_ANSWER_FIX)
+
 _DRIVE_CACHE_NORMALIZE = _section(
     "You reorganize messy text extracted from a spreadsheet or PDF into a readable plain-text document.",
     "Use the same language as the source. Do not translate.",

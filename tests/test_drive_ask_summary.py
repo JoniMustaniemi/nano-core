@@ -6,9 +6,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.assistant.flows.drive_ask import answer_from_file_text
-from app.assistant.prompts import DRIVE_ASK_SUMMARY_PROMPT
+from app.assistant.prompts import DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT, DRIVE_ASK_SUMMARY_PROMPT
 from app.config import get_settings
 
+_ALIGNMENT_OK = '{"answers_question": true, "problems": []}'
 FIXTURE = Path(__file__).parent / "fixtures" / "drive_mess_master.txt"
 
 
@@ -57,6 +58,8 @@ def test_summary_retry_on_short_first_response(monkeypatch: pytest.MonkeyPatch) 
     )
 
     def side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
+        if messages[0]["content"] == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
+            return _ALIGNMENT_OK
         if any(
             "Expand the answer" in m.get("content", "") for m in messages if m.get("role") == "user"
         ):
@@ -74,7 +77,7 @@ def test_summary_retry_on_short_first_response(monkeypatch: pytest.MonkeyPatch) 
         question="mitä tämä dokumentti sisältää?",
     )
     assert answer == expanded
-    assert client.complete.call_count == 2
+    assert client.complete.call_count == 3
 
 
 def test_narrow_count_uses_lower_temperature(monkeypatch: pytest.MonkeyPatch) -> None:
