@@ -112,6 +112,7 @@ class WipeInteractionHandler:
                 user_message=user_message,
                 facts="Database wipe cancelled.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         if not is_confirmation_message(message):
@@ -119,6 +120,7 @@ class WipeInteractionHandler:
                 user_message=user_message,
                 facts="Reply yes to confirm the database wipe, or no to cancel.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         activity.working(
@@ -139,4 +141,5 @@ class WipeInteractionHandler:
             facts="Database wiped.",
             conversation_id=conversation_id,
             persist=False,
+            skip_enrichment=True,
         )

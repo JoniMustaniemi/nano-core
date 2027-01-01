@@ -47,6 +47,7 @@ class RebootInteractionHandler:
                 user_message=message,
                 facts="Reboot is disabled on this server. Set REBOOT_ENABLED=true to allow it.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         activity.working(
@@ -96,6 +97,7 @@ class RebootInteractionHandler:
                 user_message=user_message,
                 facts="Reboot cancelled.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         if not is_confirmation_message(message):
@@ -103,6 +105,7 @@ class RebootInteractionHandler:
                 user_message=user_message,
                 facts="Reply yes to reboot the Raspberry Pi, or no to cancel.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         pending_interactions.clear(conversation_id)
@@ -122,6 +125,7 @@ class RebootInteractionHandler:
                 user_message=user_message,
                 facts="Reboot is disabled on this server.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         return answer_source(
@@ -129,4 +133,5 @@ class RebootInteractionHandler:
             facts="Rebooting the Raspberry Pi now.",
             conversation_id=conversation_id,
             persist=False,
+            skip_enrichment=True,
         )

@@ -54,6 +54,8 @@ def judge_alignment(client: LLMClient, source: ResponseSource, content: str) -> 
 
 
 def collect_problems(client: LLMClient, source: ResponseSource, content: str) -> list[str]:
+    if source.skip_enrichment and source.kind in {"confirmation", "follow_up"}:
+        return []
     problems: list[str] = []
     for violation in detect_violations(source.user_message, content):
         problems.append(_VIOLATION_LABELS[violation])
