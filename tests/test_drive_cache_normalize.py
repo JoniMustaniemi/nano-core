@@ -6,7 +6,9 @@ import pytest
 
 from app.assistant.flows.drive_ask import DriveAskLlmError
 from app.config import get_settings
-from app.integrations.google_drive.cache_normalize import normalize_drive_cache_text
+from app.integrations.google_drive.cache_normalize import (
+    normalize_drive_cache_text,
+)
 from app.integrations.google_drive.context_store import load_cache_raw_text, replace_cache
 
 
@@ -24,7 +26,7 @@ def test_normalize_single_shot(monkeypatch: pytest.MonkeyPatch) -> None:
     get_settings.cache_clear()
 
     client = MagicMock()
-    client.complete.return_value = "## Section\n\n1 €"
+    client.complete.return_value = "## Section\n\n- Item: 1 €"
 
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_normalize.get_llm_client",
@@ -32,8 +34,9 @@ def test_normalize_single_shot(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
     result = normalize_drive_cache_text(name="Budget.pdf", raw="messy 1 € text")
-    assert result == "## Section\n\n1 €"
-    assert client.complete.call_count == 1
+    assert result.text == "## Section\n\n- Item: 1 €"
+    assert result.method == "llm_document"
+    assert client.complete.call_count >= 1
 
 
 def test_normalize_uses_chunks_when_text_exceeds_single_shot_limit(
@@ -45,7 +48,7 @@ def test_normalize_uses_chunks_when_text_exceeds_single_shot_limit(
     get_settings.cache_clear()
 
     client = MagicMock()
-    client.complete.return_value = "## chunk ok"
+    client.complete.return_value = "## chunk ok\n\n- row: 1 €"
 
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_normalize.get_llm_client",
@@ -54,7 +57,7 @@ def test_normalize_uses_chunks_when_text_exceeds_single_shot_limit(
 
     raw = "x" * 1200
     result = normalize_drive_cache_text(name="Big.pdf", raw=raw)
-    assert "chunk ok" in result or "Part" in result
+    assert "chunk ok" in result.text or "Part" in result.text
     assert client.complete.call_count >= 2
 
 
@@ -73,7 +76,7 @@ def test_normalize_single_shot_failure_falls_back_to_chunks(
 
     def fake_chunked(**_kwargs: object) -> str:
         calls["chunked"] += 1
-        return "## merged chunks"
+        return "## merged chunks\n\n- a: 1 €"
 
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_normalize._normalize_single_shot",
@@ -85,9 +88,9 @@ def test_normalize_single_shot_failure_falls_back_to_chunks(
     )
 
     result = normalize_drive_cache_text(name="Budget.pdf", raw="a" * 500)
-    assert result == "## merged chunks"
+    assert "## merged chunks" in result.text
     assert calls["single"] == 1
-    assert calls["chunked"] == 1
+    assert calls["chunked"] >= 1
 
 
 def test_normalize_disabled_returns_raw(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,7 +110,9 @@ def test_normalize_disabled_returns_raw(monkeypatch: pytest.MonkeyPatch) -> None
     )
 
     raw = "keep as-is"
-    assert normalize_drive_cache_text(name="Doc", raw=raw) == raw
+    result = normalize_drive_cache_text(name="Doc", raw=raw)
+    assert result.text == raw
+    assert result.method == "disabled"
     assert called is False
 
 

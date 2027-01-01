@@ -287,8 +287,9 @@ def test_post_drive_ask_background_pending(
     payload = response.json()
     assert payload["status"] == "pending"
     assert payload["question"] == "What is this?"
+    assert payload.get("job_id")
 
-    status = client.get("/api/drive/ask")
+    status = client.get("/api/drive/ask", params={"job_id": payload["job_id"]})
     assert status.json()["status"] == "pending"
 
 
@@ -319,8 +320,57 @@ def test_post_drive_ask_background_completes(
     post = client.post("/api/drive/ask", json={"question": "Salary?"})
     assert post.status_code == 202
 
-    poll = client.get("/api/drive/ask")
+    job_id = post.json().get("job_id")
+    poll = client.get("/api/drive/ask", params={"job_id": job_id})
     assert poll.status_code == 200
     body = poll.json()
     assert body["status"] == "ready"
     assert body["content"] == "Background answer."
+
+
+def test_ask_job_persisted_on_disk(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_drive_cache,
+) -> None:
+    from app.integrations.google_drive import replace_cache
+
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_BACKGROUND", "true")
+    get_settings.cache_clear()
+    replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="hello",
+        truncated=False,
+    )
+    flow = MagicMock()
+    flow.answer_cached.return_value = "Disk answer."
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr(
+        "app.integrations.google_drive.ask_jobs.run_background",
+        lambda fn, **_: fn(),
+    )
+
+    post = client.post("/api/drive/ask", json={"question": "Q?"})
+    assert post.status_code == 202
+    job_path = isolated_drive_cache / "ask_job.json"
+    assert job_path.is_file()
+
+    reset_drive_ask_job()
+    poll = client.get("/api/drive/ask", params={"job_id": post.json()["job_id"]})
+    assert poll.json()["status"] == "idle"
+
+
+def test_get_drive_ask_handler_exception_returns_503(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def boom(**_kwargs: object) -> object:
+        raise RuntimeError("poll broke")
+
+    monkeypatch.setattr("app.api.drive.read_drive_ask_job", boom)
+
+    response = client.get("/api/drive/ask")
+    assert response.status_code == 503
+    assert response.json()["detail"]

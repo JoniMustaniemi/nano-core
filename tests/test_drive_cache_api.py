@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.config import get_settings
 from app.integrations.google_drive import replace_cache
+from app.integrations.google_drive.cache_normalize import NormalizeCacheResult
 from app.main import app
 
 
@@ -47,7 +48,11 @@ def test_put_and_get_cache(
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
-        lambda **_kwargs: _kwargs["raw"],
+        lambda **_kwargs: NormalizeCacheResult(
+            text=_kwargs["raw"],
+            applied=False,
+            method="failed",
+        ),
     )
 
     response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
@@ -77,7 +82,11 @@ def test_second_put_replaces_cache(
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
-        lambda **_kwargs: _kwargs["raw"],
+        lambda **_kwargs: NormalizeCacheResult(
+            text=_kwargs["raw"],
+            applied=False,
+            method="failed",
+        ),
     )
 
     client.put("/api/drive/cache", json={"file_id": "first1234567890"})
@@ -253,7 +262,11 @@ def test_put_cache_applies_normalization(
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
-        lambda **_kwargs: "## Organized\n\nraw messy text",
+        lambda **_kwargs: NormalizeCacheResult(
+            text="## Organized\n\nraw messy text",
+            applied=True,
+            method="llm_document",
+        ),
     )
     response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
     assert response.status_code == 200
@@ -297,8 +310,9 @@ def test_put_cache_normalization_failure_uses_raw(
     assert response.status_code == 200
     payload = response.json()
     assert payload["normalization_pending"] is False
-    assert payload["normalization_applied"] is False
-    assert client.get("/api/drive/cache/content").text == "raw only"
+    assert payload["normalization_method"] in ("failed", "rules_only")
+    assert payload.get("normalization_error")
+    assert "raw" in client.get("/api/drive/cache/content").text
 
 
 def test_put_cache_pdf(
@@ -322,7 +336,11 @@ def test_put_cache_pdf(
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
-        lambda **_kwargs: _kwargs["raw"],
+        lambda **_kwargs: NormalizeCacheResult(
+            text=_kwargs["raw"],
+            applied=False,
+            method="failed",
+        ),
     )
     response = client.put("/api/drive/cache", json={"file_id": "pdf12345678901"})
     assert response.status_code == 200
@@ -359,7 +377,11 @@ def test_put_cache_returns_pending_when_normalize_runs_in_background(
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
-        lambda **_kwargs: _kwargs["raw"],
+        lambda **_kwargs: NormalizeCacheResult(
+            text=_kwargs["raw"],
+            applied=False,
+            method="failed",
+        ),
     )
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_jobs.run_background",
