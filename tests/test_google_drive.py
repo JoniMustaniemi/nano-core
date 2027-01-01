@@ -200,19 +200,66 @@ def test_read_file_content_pdf(
         lambda: service,
     )
 
-    class _ExportResult:
-        pdf_name = "Spec.pdf"
-        text = "Extracted PDF body"
-        truncated = False
-
     monkeypatch.setattr(
-        "app.integrations.google_drive.pdf_export.export_pdf_to_library_text",
-        lambda _file_id, **_: _ExportResult(),
+        "app.integrations.google_drive.pdf_export.read_pdf_text_from_drive",
+        lambda _file_id: ("Spec.pdf", "Extracted PDF body", False),
     )
 
     name, content, truncated = read_file_content("pdf1")
     assert name == "Spec.pdf"
     assert content == "Extracted PDF body"
+    assert truncated is False
+
+
+def test_read_file_content_octet_stream_xml(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = MagicMock()
+    service.files().get().execute.return_value = {
+        "id": "xml1",
+        "name": "config.xml",
+        "mimeType": "application/octet-stream",
+    }
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client.get_drive_service",
+        lambda: service,
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client._download_media",
+        lambda _file_id, _limit: (b"<root>ok</root>", False),
+    )
+
+    name, content, truncated = read_file_content("xml1")
+    assert name == "config.xml"
+    assert content == "<root>ok</root>"
+    assert truncated is False
+
+
+def test_read_file_content_docx(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = MagicMock()
+    service.files().get().execute.return_value = {
+        "id": "docx1",
+        "name": "Brief.docx",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client.get_drive_service",
+        lambda: service,
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client._download_media",
+        lambda _file_id, _limit: (b"docx-bytes", False),
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.client.extract_office_text",
+        lambda _data, _mime: "Office body",
+    )
+
+    name, content, truncated = read_file_content("docx1")
+    assert name == "Brief.docx"
+    assert content == "Office body"
     assert truncated is False
 
 

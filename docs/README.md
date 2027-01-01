@@ -181,7 +181,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 |-------|----------|
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
-| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
+| `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
 | `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
@@ -196,7 +196,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | 503 | Google token missing or invalid — run `nano-core auth-google` on the Pi; or LLM could not complete Drive ask (busy/context) |
 | 404 | File not found |
 | 403 | Access denied (sharing) |
-| 415 | Binary/non-text file not supported for text preview |
+| 415 | Binary/non-text file not supported for text preview (images, legacy `.doc`, scanned PDFs without extractable text, etc.) |
 | 502 | Google API failure |
 
 Preview failure does not block chat; the UI may still `POST /api/chat`.
@@ -221,6 +221,8 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
+
+**Supported file types (text for Q&A):** Google Docs/Sheets/Slides (export), uploaded PDF (`pypdf`), Office Open XML (`.docx` / `.xlsx` / `.pptx`), and text-like files (including XML/JSON when Drive labels them or the extension is known). Mislabeled `application/octet-stream` uploads are routed by file extension. Reading any shared file does not require the **Nano** folder; PDF sidecar `.txt` files on Drive are written only when caching a PDF from the library (`PUT /api/drive/cache`) or calling `POST /api/drive/files/{id}/export-txt`.
 
 Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and an optional length retry for overview questions. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
 

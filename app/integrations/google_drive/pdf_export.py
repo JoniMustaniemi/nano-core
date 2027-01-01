@@ -12,6 +12,7 @@ from app.integrations.google_drive.client import (
     get_file_metadata,
 )
 from app.integrations.google_drive.listing import assert_file_in_library_folder, library_folder_id
+from app.integrations.google_drive.mime_resolve import effective_mime_type
 from app.integrations.google_drive.pdf_text import PdfTextExtractionError, extract_pdf_text
 from app.integrations.google_drive.text_files import (
     find_plain_text_file_in_folder,
@@ -37,18 +38,13 @@ def sidecar_text_name_for_pdf(pdf_name: str) -> str:
     return f"{stem}.txt" if stem else "document.txt"
 
 
-def export_pdf_to_library_text(
-    pdf_file_id: str,
-    *,
-    write_sidecar: bool = True,
-) -> PdfTextExportResult:
+def read_pdf_text_from_drive(pdf_file_id: str) -> tuple[str, str, bool]:
     """
-    Download a PDF from the Nano library folder, extract text, and optionally mirror it as ``.txt``.
+    Download a PDF and extract text (no Nano-folder check, no Drive sidecar write).
     """
-    assert_file_in_library_folder(pdf_file_id)
     metadata = get_file_metadata(pdf_file_id)
     name = str(metadata.get("name") or pdf_file_id)
-    mime_type = str(metadata.get("mimeType") or "")
+    mime_type = effective_mime_type(str(metadata.get("mimeType") or ""), name)
     if mime_type != MIME_PDF:
         raise GoogleDriveBinaryNotSupportedError(
             f"File '{name}' is not a PDF; only application/pdf can be exported to text."
@@ -67,6 +63,20 @@ def export_pdf_to_library_text(
         clipped, _ = _truncate_bytes(text_bytes, limit)
         text = _decode_text(clipped)
         truncated = True
+
+    return name, text, truncated
+
+
+def export_pdf_to_library_text(
+    pdf_file_id: str,
+    *,
+    write_sidecar: bool = True,
+) -> PdfTextExportResult:
+    """
+    Download a PDF from the Nano library folder, extract text, and optionally mirror it as ``.txt``.
+    """
+    assert_file_in_library_folder(pdf_file_id)
+    name, text, truncated = read_pdf_text_from_drive(pdf_file_id)
 
     text_file_id: str | None = None
     text_file_name: str | None = None
