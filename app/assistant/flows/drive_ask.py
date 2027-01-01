@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from app.assistant.flows.drive_ask_quality import summary_answer_needs_retry
+import re
+
+from app.assistant.flows.drive_ask_quality import (
+    answer_uses_outside_knowledge,
+    summary_answer_needs_retry,
+)
 from app.assistant.prompts import (
     DRIVE_ASK_CHUNK_PROMPT,
     DRIVE_ASK_CHUNK_SUMMARY_PROMPT,
@@ -9,6 +14,7 @@ from app.assistant.prompts import (
     DRIVE_ASK_REDUCE_PROMPT,
     DRIVE_ASK_REDUCE_SUMMARY_PROMPT,
     DRIVE_ASK_SUMMARY_PROMPT,
+    DRIVE_ASK_UNCERTAIN_PROMPT,
 )
 from app.config import get_settings
 from app.integrations.google_drive import format_file_content, read_file_content
@@ -28,7 +34,7 @@ from app.runtime.activity import activity
 from app.runtime.status_copy import THINKING_DETAIL, THINKING_TITLE
 
 _EMPTY_LLM_RESPONSE = "Local LLM returned an empty response."
-_NONE_MARKERS = frozenset({"NONE", "none", "None"})
+_NONE_MARKERS = frozenset({"NONE", "none", "None", "N/A", "n/a", "N/A."})
 _SUMMARY_TRUNCATION_NOTE = (
     "Note: the answer must state that only partial file content was available."
 )
@@ -58,7 +64,75 @@ def _complete_or_raise(
 
 def _is_none_note(note: str) -> bool:
     stripped = note.strip()
-    return stripped in _NONE_MARKERS or stripped.upper() == "NONE"
+    if stripped in _NONE_MARKERS or stripped.upper() == "NONE":
+        return True
+    if re.fullmatch(r"n/?a\.?", stripped, flags=re.IGNORECASE):
+        return True
+    return False
+
+
+def _no_answer_copy(*, question: str) -> str:
+    if question.strip():
+        return drive_user_text("no_answer_in_file")
+    return drive_user_text("no_relevant_info")
+
+
+def _drive_uncertain_reply(
+    client: LLMClient,
+    *,
+    question: str,
+    file_name: str | None = None,
+) -> str:
+    q = question.strip()
+    if not q:
+        return drive_user_text("no_relevant_info")
+    name = (file_name or "").strip()
+    file_line = f"Cached file name: {name}\n" if name else ""
+    user_message = (
+        f"{file_line}Outcome: the file text did not support a reliable answer.\nUser question: {q}"
+    )
+    try:
+        content = client.complete(
+            messages=[
+                {"role": "system", "content": DRIVE_ASK_UNCERTAIN_PROMPT},
+                {"role": "user", "content": user_message},
+            ],
+            max_tokens=280,
+            temperature=0.45,
+        ).strip()
+    except Exception:
+        return _no_answer_copy(question=q)
+    if (
+        not content
+        or _is_none_note(content)
+        or content == unavailable_message()
+        or content == _EMPTY_LLM_RESPONSE
+    ):
+        return _no_answer_copy(question=q)
+    return content
+
+
+def _needs_uncertain_reply(question: str, answer: str) -> bool:
+    stripped = answer.strip()
+    if not stripped:
+        return True
+    if _is_none_note(stripped):
+        return True
+    if answer_uses_outside_knowledge(stripped):
+        return True
+    return False
+
+
+def _coerce_file_only_answer(
+    client: LLMClient,
+    question: str,
+    answer: str,
+    *,
+    file_name: str | None = None,
+) -> str:
+    if _needs_uncertain_reply(question, answer):
+        return _drive_uncertain_reply(client, question=question, file_name=file_name)
+    return answer.strip()
 
 
 def _ask_system_prompt(kind: DriveQuestionKind) -> str:
@@ -103,6 +177,7 @@ def _post_process_answer(
     question: str,
     kind: DriveQuestionKind,
     answer: str,
+    file_name: str | None = None,
     messages_for_retry: list[dict[str, str]] | None = None,
 ) -> str:
     result = answer.strip()
@@ -125,7 +200,12 @@ def _post_process_answer(
             temperature=temperature if temperature is not None else 0.3,
         )
 
-    return result
+    return _coerce_file_only_answer(
+        client,
+        question,
+        result,
+        file_name=file_name,
+    )
 
 
 def _is_drive_no_answer_text(answer: str) -> bool:
@@ -254,6 +334,7 @@ def _answer_single_shot(
         question=question,
         kind=kind,
         answer=answer,
+        file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
     )
 
@@ -300,11 +381,7 @@ def _answer_chunked(
             notes.append(note.strip())
 
     if not notes:
-        return (
-            drive_user_text("no_answer_in_file")
-            if question.strip()
-            else drive_user_text("no_relevant_info")
-        )
+        return _drive_uncertain_reply(client, question=question, file_name=name)
 
     answer, messages = _reduce_ask_notes(
         client,
@@ -321,6 +398,7 @@ def _answer_chunked(
         question=question,
         kind=kind,
         answer=answer,
+        file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
     )
 

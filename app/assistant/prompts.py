@@ -244,7 +244,10 @@ POLISH_SYSTEM_PROMPT = _section(_PERSONALITY, _FIRST_PERSON, _POLISH)
 _DRIVE_ASK = _section(
     "You answer questions about a Google Drive file using only the file text provided in the user message.",
     "Answer in the same language as the user's question.",
-    "If the file content was truncated, say your answer is based on partial content.",
+    "Treat the file text as the only source of truth: never use general world knowledge, textbooks, or assumptions.",
+    "Do not explain what something is in general unless the file text defines or describes it that way.",
+    "If the file text does not contain enough to answer the question, reply with exactly: NONE",
+    "If the file content was truncated, say your answer is based on partial content (when you can still answer from the partial text).",
     "Do not invent facts beyond the file text.",
     "Return only the answer text with no preamble.",
 )
@@ -253,7 +256,8 @@ DRIVE_ASK_PROMPT = _section(_DRIVE_ASK)
 
 _DRIVE_ASK_NARROW = _section(
     _DRIVE_ASK,
-    "Answer with one or two short, clear sentences that directly answer the question.",
+    "Answer with one or two short, clear sentences that directly answer the question using only the file text.",
+    "Quote or paraphrase only what the file says about the topic; do not add outside context.",
 )
 
 DRIVE_ASK_NARROW_PROMPT = _section(_DRIVE_ASK_NARROW)
@@ -263,6 +267,7 @@ _DRIVE_ASK_SUMMARY = _section(
     "Answer in the same language as the user's question.",
     "Write at least 2–4 sentences.",
     "Cover: document purpose, structure/sections, and key points or lists.",
+    "Never use general world knowledge to fill gaps; describe only what appears in the file text.",
     "If the file content was truncated, state that the answer is based on partial content.",
     "Do not invent facts beyond the file text.",
     "Return only the answer text with no preamble.",
@@ -294,6 +299,8 @@ DRIVE_ASK_CHUNK_SUMMARY_PROMPT = _section(_DRIVE_ASK_CHUNK_SUMMARY)
 _DRIVE_ASK_REDUCE = _section(
     "You answer the user's question using only the collected notes below.",
     "Answer in the same language as the user's question.",
+    "The notes are excerpts from one file; never add general world knowledge not supported by the notes.",
+    "If the notes do not contain the answer, reply with exactly: NONE",
     "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
     "Do not invent facts beyond the notes.",
     "Return only the final answer text.",
@@ -306,12 +313,30 @@ _DRIVE_ASK_REDUCE_SUMMARY = _section(
     "Answer in the same language as the user's question.",
     "Write a coherent summary of at least 2–4 sentences.",
     "Cover purpose, structure or sections, and key points.",
+    "Never use general world knowledge; synthesize only from the notes.",
     "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
     "Do not dump raw bullets; synthesize prose.",
     "Return only the final answer text.",
 )
 
 DRIVE_ASK_REDUCE_SUMMARY_PROMPT = _section(_DRIVE_ASK_REDUCE_SUMMARY)
+
+_DRIVE_ASK_UNCERTAIN = _section(
+    _PERSONALITY,
+    _FIRST_PERSON,
+    _VARIATION,
+    "The user asked a question about a cached Google Drive file.",
+    "You already searched the file text; it does not contain enough to answer reliably.",
+    "Write the reply in your clinical, dry, sarcastic overseer personality (text only; this is shown in chat, not spoken).",
+    "Make clear you are not sure or cannot verify the answer from this file alone.",
+    "Do not invent file contents, penalties, definitions, or plot details.",
+    "Do not apologize, mention training data, or use cheerful generic assistant filler.",
+    "Answer in the same language as the user's question.",
+    "Keep it to one or two short sentences.",
+    "Return only the reply text.",
+)
+
+DRIVE_ASK_UNCERTAIN_PROMPT = _section(_DRIVE_ASK_UNCERTAIN)
 
 _DRIVE_CACHE_NORMALIZE = _section(
     "You reorganize messy text extracted from a spreadsheet or PDF into a readable plain-text document.",
