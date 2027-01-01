@@ -183,9 +183,9 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
 | `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
 | `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size?, normalization_applied, normalization_pending, normalization_method?, normalization_error? }` or **404** if empty |
-| `GET /api/drive/cache/content` | `text/plain` cached body for Q&A (after LLM tidy when applied); headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
-| `GET /api/drive/cache/raw-content` | `text/plain` extracted text before LLM tidy (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
-| `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache). Returns quickly with raw extract in cache; LLM tidy runs in the background when enabled (`normalization_pending: true` until finished). |
+| `GET /api/drive/cache/content` | `text/plain` extracted cached body for Q&A; headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
+| `GET /api/drive/cache/raw-content` | `text/plain` same extract layer (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
+| `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads and extracts text to `data/drive_context/` (replaces prior cache). Ready for Q&A when the response returns. |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
 | `POST /api/drive/ask` | JSON `{ question }` uses cache (async when `GOOGLE_DRIVE_ASK_BACKGROUND`, default `true`: **202** pending + `job_id`, poll `GET /api/drive/ask?job_id=`); `{ file_url?, question }` for live read (**200** sync). Ask state is persisted under `data/drive_context/ask_job.json`. |
 | `GET /api/drive/ask` | `{ status: idle \| pending \| ready \| error, job_id?, question?, content?, detail? }` (optional `?job_id=` from **202** body; state in `ask_job.json`) |
@@ -228,15 +228,15 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
-| `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `true` | Run one LLM tidy pass when caching a file (`PUT /api/drive/cache`) |
-| `GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND` | `true` | Run LLM tidy on a background thread after `PUT` (avoids Cloudflare **524** timeouts on Pages) |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `false` | Legacy: LLM tidy on cache (not scheduled by `PUT` in current builds) |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND` | `false` | Legacy: background tidy thread after `PUT` |
 | `GOOGLE_DRIVE_ASK_BACKGROUND` | `true` | Run cached Drive Q&A on a background thread after `POST` (avoids **524** on chunked asks via Pages) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_SINGLE_SHOT_CHARS` | `6000` | Max length for one tidy LLM call (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_CHUNK_CHARS` | `3000` | Max characters per tidy map step (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_CHUNKS` | `32` | Max tidy map steps |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_TOKENS` | `2048` | Output token budget per tidy LLM call |
 
-On cache, extracted text is saved as `content.raw.txt`; tidied text is stored in `content.txt` for Q&A (`normalization_applied`, `normalization_method`, `normalization_error` in cache meta). Tidy uses generic structure preparse, LLM document layout, and a quality gate; failures fall back to rules-only preparse when it improves layout.
+On cache, extracted text is saved as `content.raw.txt` and `content.txt` for Q&A (same extract). Optional legacy tidy settings remain in config but are off by default and not started from `PUT /api/drive/cache`.
 
 **Supported file types (text for Q&A):** Google Docs/Sheets/Slides (export), uploaded PDF (`pypdf`), Office Open XML (`.docx` / `.xlsx` / `.pptx`), and text-like files (including XML/JSON when Drive labels them or the extension is known). Mislabeled `application/octet-stream` uploads are routed by file extension. Reading any shared file does not require the **Nano** folder. PDF text is cached on the Pi only (`PUT /api/drive/cache`); legacy Drive `.txt` sidecars are not created. The library list hides `.txt` files that match a PDF sidecar name when the PDF is in the same page. `POST /api/drive/files/{id}/export-txt` returns **410 Gone**.
 

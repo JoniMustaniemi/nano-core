@@ -23,7 +23,6 @@ from app.integrations.google_drive.ask_jobs import (
     read_drive_ask_job,
     schedule_drive_cached_ask,
 )
-from app.integrations.google_drive.cache_jobs import schedule_drive_cache_normalization
 from app.integrations.google_drive.client import MIME_PDF
 from app.integrations.google_drive.context_store import (
     DriveCacheMeta,
@@ -276,13 +275,10 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         raise drive_error_to_http(exc) from exc
 
     raw_content = content
-    settings = get_settings()
-    normalize_enabled = settings.google_drive_cache_normalize_enabled
-    normalization_pending = normalize_enabled
 
     size_raw = metadata.get("size")
     size = int(size_raw) if isinstance(size_raw, int) else None
-    meta = replace_cache(
+    replace_cache(
         file_id=str(metadata.get("id") or file_id),
         name=name,
         mime_type=mime_type,
@@ -291,16 +287,8 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         size=size,
         raw_content=raw_content,
         normalization_applied=False,
-        normalization_pending=normalization_pending,
+        normalization_pending=False,
     )
-
-    if normalize_enabled:
-        schedule_drive_cache_normalization(
-            file_id=meta.file_id,
-            cached_at=meta.cached_at,
-            name=name,
-            raw_content=raw_content,
-        )
 
     return _cache_response(load_cache_meta(), text_export=None)
 
