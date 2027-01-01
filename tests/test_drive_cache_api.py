@@ -227,6 +227,41 @@ def test_put_cache_pdf(
     assert content.text == "Chapter one"
 
 
+def test_put_cache_pdf_succeeds_when_sidecar_raises_http_error(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from googleapiclient.errors import HttpError
+
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "pdf12345678901",
+            "name": "Manual.pdf",
+            "mimeType": "application/pdf",
+            "size": 5000,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_pdf_text_from_drive",
+        lambda _file_id: ("Manual.pdf", "Chapter one", False),
+    )
+
+    response_mock = MagicMock(status=502)
+
+    def fail_sidecar(*_args: object, **_kwargs: object) -> tuple[str, str, bool]:
+        raise HttpError(response_mock, b"bad gateway")
+
+    monkeypatch.setattr("app.api.drive.write_pdf_sidecar_to_library", fail_sidecar)
+
+    response = client.put("/api/drive/cache", json={"file_id": "pdf12345678901"})
+    assert response.status_code == 200
+    assert response.json()["text_export"] is None
+    assert client.get("/api/drive/cache/content").text == "Chapter one"
+
+
 def test_put_cache_pdf_succeeds_when_sidecar_write_fails(
     client: TestClient,
     isolated_drive_cache,

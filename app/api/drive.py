@@ -259,7 +259,12 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
                 text_file_name=text_file_name,
                 text_file_created=created,
             )
-        except GoogleDriveWriteError:
+        except (
+            GoogleDriveWriteError,
+            GoogleDriveAccessError,
+            GoogleDriveLibraryFolderNotFoundError,
+            HttpError,
+        ):
             pdf_export = None
 
     return _cache_response(meta, text_export=pdf_export)
