@@ -19,6 +19,7 @@ def client() -> TestClient:
 def isolated_drive_cache(tmp_path, monkeypatch: pytest.MonkeyPatch):
     cache_dir = tmp_path / "drive_context"
     monkeypatch.setenv("GOOGLE_DRIVE_CACHE_DIR", str(cache_dir))
+    monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND", "false")
     get_settings.cache_clear()
     yield cache_dir
     get_settings.cache_clear()
@@ -44,7 +45,7 @@ def test_put_and_get_cache(
         lambda _file_id: ("Notes", "hello", False),
     )
     monkeypatch.setattr(
-        "app.api.drive.normalize_drive_cache_text",
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
         lambda **_kwargs: _kwargs["raw"],
     )
 
@@ -74,7 +75,7 @@ def test_second_put_replaces_cache(
         lambda file_id: (file_id, f"body-{file_id}", False),
     )
     monkeypatch.setattr(
-        "app.api.drive.normalize_drive_cache_text",
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
         lambda **_kwargs: _kwargs["raw"],
     )
 
@@ -250,12 +251,13 @@ def test_put_cache_applies_normalization(
         lambda _file_id: ("Budget.pdf", "raw messy text", False),
     )
     monkeypatch.setattr(
-        "app.api.drive.normalize_drive_cache_text",
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
         lambda **_kwargs: "## Organized\n\nraw messy text",
     )
     response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
     assert response.status_code == 200
     payload = response.json()
+    assert payload["normalization_pending"] is False
     assert payload["normalization_applied"] is True
     assert client.get("/api/drive/cache/content").text.startswith("## Organized")
 
@@ -285,11 +287,16 @@ def test_put_cache_normalization_failure_uses_raw(
     def fail_normalize(**_kwargs: object) -> str:
         raise DriveAskLlmError("llm down")
 
-    monkeypatch.setattr("app.api.drive.normalize_drive_cache_text", fail_normalize)
+    monkeypatch.setattr(
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
+        fail_normalize,
+    )
 
     response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
     assert response.status_code == 200
-    assert response.json()["normalization_applied"] is False
+    payload = response.json()
+    assert payload["normalization_pending"] is False
+    assert payload["normalization_applied"] is False
     assert client.get("/api/drive/cache/content").text == "raw only"
 
 
@@ -313,7 +320,7 @@ def test_put_cache_pdf(
         lambda _file_id: ("Manual.pdf", "Chapter one", False),
     )
     monkeypatch.setattr(
-        "app.api.drive.normalize_drive_cache_text",
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
         lambda **_kwargs: _kwargs["raw"],
     )
     response = client.put("/api/drive/cache", json={"file_id": "pdf12345678901"})
@@ -326,6 +333,43 @@ def test_put_cache_pdf(
     content = client.get("/api/drive/cache/content")
     assert content.status_code == 200
     assert content.text == "Chapter one"
+
+
+def test_put_cache_returns_pending_when_normalize_runs_in_background(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND", "true")
+    get_settings.cache_clear()
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "abc1234567890",
+            "name": "Notes",
+            "mimeType": "text/plain",
+            "size": 5,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_file_content",
+        lambda _file_id: ("Notes", "hello", False),
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.cache_jobs.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.cache_jobs.run_background",
+        lambda _fn, **_: MagicMock(),
+    )
+
+    response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["normalization_pending"] is True
+    assert payload["normalization_applied"] is False
 
 
 def test_export_pdf_as_txt_returns_410(client: TestClient) -> None:
