@@ -35,6 +35,16 @@ _NARROW_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"\bis\s+there\b",
         r"\bdoes\b",
         r"\bdo\b",
+        r"\bwhat\s+is\s+(?:a|an|the)\b",
+        r"\bwhat\s+are\b",
+        r"\bwhat'?s\s+(?:a|an)\b",
+        r"\bwhat\s+kind\b",
+        r"\bwhat\s+type\b",
+        r"\bmitä\s+on\b",
+        r"\bmitä\s+ovat\b",
+        r"\bmitä\s+tarkoittaa\b",
+        r"\bdefine\b",
+        r"\bdefinition\b",
     )
 )
 

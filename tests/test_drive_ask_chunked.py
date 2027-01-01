@@ -8,8 +8,11 @@ from app.assistant.flows.drive_ask import (
     DriveAskLlmError,
     answer_from_file_text,
 )
+from app.assistant.prompts import DRIVE_ASK_UNCERTAIN_PROMPT
 from app.config import get_settings
 from app.llm.providers.shared import unavailable_message
+
+_UNCERTAIN_LINE = "The file declines to illuminate that topic."
 
 
 @pytest.fixture(autouse=True)
@@ -23,6 +26,32 @@ def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
         "app.integrations.google_drive.llm_budget.effective_context_tokens",
         lambda: 32_768,
     )
+
+
+def test_general_knowledge_answer_coerced_to_uncertain_reply(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = MagicMock()
+
+    def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
+        if messages[0]["content"] == DRIVE_ASK_UNCERTAIN_PROMPT:
+            return _UNCERTAIN_LINE
+        return (
+            "A grindstone is for grinding grain. "
+            "While I have no specific information in this context, in general they help you understand."
+        )
+
+    client.complete.side_effect = complete_side_effect
+    monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
+
+    answer = answer_from_file_text(
+        name="Manual",
+        content="Guards may fine you when you are caught.",
+        truncated=False,
+        question="what is a grindstone",
+    )
+    assert answer == _UNCERTAIN_LINE
+    assert client.complete.call_count == 2
 
 
 def test_short_content_single_llm_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,7 +96,13 @@ def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_all_map_none_skips_inventing(monkeypatch: pytest.MonkeyPatch) -> None:
     client = MagicMock()
-    client.complete.return_value = "NONE"
+
+    def complete_side_effect(*, messages: list[dict[str, str]], **_: object) -> str:
+        if messages[0]["content"] == DRIVE_ASK_UNCERTAIN_PROMPT:
+            return _UNCERTAIN_LINE
+        return "NONE"
+
+    client.complete.side_effect = complete_side_effect
     monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
 
     content = "x" * 2000
@@ -77,9 +112,9 @@ def test_all_map_none_skips_inventing(monkeypatch: pytest.MonkeyPatch) -> None:
         truncated=False,
         question="What?",
     )
-    assert "löytänyt" in answer.lower()
-    assert client.complete.call_count >= 1
-    assert client.complete.call_count < 10  # no reduce when no notes
+    assert answer == _UNCERTAIN_LINE
+    assert client.complete.call_count >= 2
+    assert client.complete.call_count < 20
 
 
 def test_single_shot_failure_falls_back_to_chunked(monkeypatch: pytest.MonkeyPatch) -> None:

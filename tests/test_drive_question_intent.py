@@ -22,3 +22,9 @@ def test_count_is_not_summary() -> None:
 def test_default_question() -> None:
     assert classify_drive_question("Kuka on vastuussa?") == "narrow"
     assert classify_drive_question("Selitä kohta 3") == "default"
+
+
+def test_definition_question_is_narrow() -> None:
+    assert classify_drive_question("what is a grindstone") == "narrow"
+    assert classify_drive_question("what kind of penalties?") == "narrow"
+    assert classify_drive_question("what is this file about") == "summary"
