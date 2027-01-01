@@ -122,6 +122,24 @@ def _load_local_model_uncached(model_path: str, requested_context_size: int) -> 
 
 
 @lru_cache(maxsize=8)
+def _load_local_model_entry(model_path: str, requested_context_size: int) -> tuple[Any, int]:
+    return _load_local_model_uncached(model_path, requested_context_size)
+
+
+@lru_cache(maxsize=8)
 def load_local_model(model_path: str, requested_context_size: int) -> Any:
-    model, _resolved = _load_local_model_uncached(model_path, requested_context_size)
+    model, _resolved = _load_local_model_entry(model_path, requested_context_size)
     return model
+
+
+def resolved_local_context_size(model_path: str, requested_context_size: int) -> int:
+    """Return the ``n_ctx`` used after RAM-aware load (loads the model if needed)."""
+    _resolved: int
+    _, _resolved = _load_local_model_entry(model_path, requested_context_size)
+    return _resolved
+
+
+def clear_local_model_cache() -> None:
+    """Clear cached model loads (for tests and settings reload)."""
+    _load_local_model_entry.cache_clear()
+    load_local_model.cache_clear()

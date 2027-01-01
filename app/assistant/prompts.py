@@ -316,8 +316,14 @@ DRIVE_ASK_REDUCE_SUMMARY_PROMPT = _section(_DRIVE_ASK_REDUCE_SUMMARY)
 _DRIVE_CACHE_NORMALIZE = _section(
     "You reorganize messy text extracted from a spreadsheet or PDF into a readable document.",
     "Use the same language as the source text (e.g. Finnish labels stay Finnish).",
-    "Use markdown headings, lists, and tables where helpful.",
+    "Structure the output so questions about amounts, names, and sections are easy to answer later.",
+    "Put section headers (e.g. shared expenses, required items, person names) in a ## / ### hierarchy—not inline with amounts.",
+    "For budgets, invoices, and tables: use one logical line item per markdown table row.",
+    "Prefer a markdown table per section with columns only when data exists, e.g. item label (Kohde), per-person or per-period amount columns when clearly distinct, and Huomautus for notes and periods.",
+    "Subtotals, yhteensä lines, and percentages get their own row or a ### Yhteensä block with exact figures from the source.",
     "Preserve every number, currency amount, name, and label from the input; do not round, omit rows, or invent values.",
+    "Do not merge duplicate-looking amounts unless clearly the same OCR repeat; when unsure, separate columns or mark [toistuva].",
+    "Split glued text so each amount stays with its label; adjust spacing around € for readability only—never change numeric values.",
     "This is layout cleanup only—not a summary. Do not drop sections or figures.",
     "If grouping is unclear, keep the line under the nearest heading or mark [unclear grouping]; do not guess.",
     "Return only the reorganized document with no preamble or commentary.",
@@ -328,8 +334,8 @@ DRIVE_CACHE_NORMALIZE_PROMPT = _section(_DRIVE_CACHE_NORMALIZE)
 _DRIVE_CACHE_NORMALIZE_CHUNK = _section(
     "You reorganize one excerpt from a larger extracted spreadsheet or PDF document.",
     "Use the same language as the excerpt.",
+    "Output complete markdown table rows and section headings for this part only—avoid half-rows when possible.",
     "Preserve every number, currency, name, and label in this excerpt; do not invent values.",
-    "Output markdown fragments (headings, lists, table rows) for this part only.",
     "Return only the reorganized excerpt text.",
 )
 
@@ -338,6 +344,7 @@ DRIVE_CACHE_NORMALIZE_CHUNK_PROMPT = _section(_DRIVE_CACHE_NORMALIZE_CHUNK)
 _DRIVE_CACHE_NORMALIZE_REDUCE = _section(
     "You merge reorganized excerpts from one document into a single coherent markdown document.",
     "Use the same language as the excerpts.",
+    "Align table columns across excerpts under the same section headers; do not drop rows when merging.",
     "Preserve every number, currency, name, and label from the excerpts; do not drop or invent figures.",
     "Remove duplicate headings only when the same section appears twice verbatim.",
     "Return only the final merged document with no preamble.",

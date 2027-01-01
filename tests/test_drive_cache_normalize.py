@@ -10,6 +10,14 @@ from app.integrations.google_drive.cache_normalize import normalize_drive_cache_
 from app.integrations.google_drive.context_store import load_cache_raw_text, replace_cache
 
 
+@pytest.fixture(autouse=True)
+def drive_large_llm_context(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "app.integrations.google_drive.llm_budget.effective_context_tokens",
+        lambda: 32_768,
+    )
+
+
 def test_normalize_single_shot(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED", "true")
     monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_SINGLE_SHOT_CHARS", "50000")

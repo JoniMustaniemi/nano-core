@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.integrations.google_drive import format_file_content, read_file_content
 from app.integrations.google_drive.chunking import iter_text_chunks
 from app.integrations.google_drive.context_store import load_cache_text
+from app.integrations.google_drive.llm_budget import DriveAskCharLimits, drive_ask_char_limits
 from app.integrations.google_drive.question_intent import (
     DriveQuestionKind,
     classify_drive_question,
@@ -30,6 +31,7 @@ _NONE_MARKERS = frozenset({"NONE", "none", "None"})
 _SUMMARY_TRUNCATION_NOTE = (
     "Note: the answer must state that only partial file content was available."
 )
+_REDUCE_BATCH_SIZE = 4
 
 
 class DriveAskLlmError(RuntimeError):
@@ -132,22 +134,41 @@ def answer_from_file_text(
     truncated: bool,
     question: str,
 ) -> str:
-    settings = get_settings()
     kind = classify_drive_question(question)
-    if len(content) <= settings.google_drive_ask_single_shot_chars:
-        return _answer_single_shot(
-            name=name,
-            content=content,
-            truncated=truncated,
-            question=question,
-            kind=kind,
-        )
+    max_tokens, _temperature = _completion_options(kind)
+    settings = get_settings()
+    output_tokens = max_tokens if max_tokens is not None else settings.llm_max_tokens
+    limits = drive_ask_char_limits(
+        kind=kind,
+        question=question,
+        name=name,
+        max_output_tokens=output_tokens,
+    )
+    if len(content) <= limits.single_shot_chars:
+        try:
+            return _answer_single_shot(
+                name=name,
+                content=content,
+                truncated=truncated,
+                question=question,
+                kind=kind,
+            )
+        except DriveAskLlmError:
+            return _answer_chunked(
+                name=name,
+                content=content,
+                truncated=truncated,
+                question=question,
+                kind=kind,
+                limits=limits,
+            )
     return _answer_chunked(
         name=name,
         content=content,
         truncated=truncated,
         question=question,
         kind=kind,
+        limits=limits,
     )
 
 
@@ -190,11 +211,12 @@ def _answer_chunked(
     truncated: bool,
     question: str,
     kind: DriveQuestionKind,
+    limits: DriveAskCharLimits,
 ) -> str:
     settings = get_settings()
     chunks, chunks_dropped = iter_text_chunks(
         content,
-        size=settings.google_drive_ask_chunk_chars,
+        size=limits.chunk_chars,
         overlap=settings.google_drive_ask_chunk_overlap,
         max_chunks=settings.google_drive_ask_max_chunks,
     )
@@ -208,15 +230,18 @@ def _answer_chunked(
         user_message = (
             f"File: {name} (part {index} of {len(chunks)})\n\n{chunk}\n\nQuestion: {question}"
         )
-        note = _complete_or_raise(
-            client,
-            [
-                {"role": "system", "content": chunk_prompt},
-                {"role": "user", "content": user_message},
-            ],
-            max_tokens=max_tokens,
-            temperature=temperature,
-        )
+        try:
+            note = _complete_or_raise(
+                client,
+                [
+                    {"role": "system", "content": chunk_prompt},
+                    {"role": "user", "content": user_message},
+                ],
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+        except DriveAskLlmError:
+            continue
         if not _is_none_note(note):
             notes.append(note.strip())
 
@@ -227,22 +252,13 @@ def _answer_chunked(
             else drive_user_text("no_relevant_info")
         )
 
-    collected = "\n".join(f"- {line}" if not line.startswith("-") else line for line in notes)
-    partial_note = ""
-    if partial:
-        partial_note = (
-            "\n\n(Notes are from part of the file only; export or chunk limit may apply.)"
-        )
-    suffix = _user_message_suffix(truncated=partial, kind=kind)
-    reduce_user = f"Collected notes:\n{collected}{partial_note}\n\nQuestion: {question}{suffix}"
-    reduce_prompt = _reduce_system_prompt(kind)
-    messages = [
-        {"role": "system", "content": reduce_prompt},
-        {"role": "user", "content": reduce_user},
-    ]
-    answer = _complete_or_raise(
+    answer, messages = _reduce_ask_notes(
         client,
-        messages,
+        kind=kind,
+        question=question,
+        notes=notes,
+        partial=partial,
+        limits=limits,
         max_tokens=max_tokens,
         temperature=temperature,
     )
@@ -253,6 +269,91 @@ def _answer_chunked(
         answer=answer,
         messages_for_retry=messages if kind == "summary" else None,
     )
+
+
+def _format_collected_notes(notes: list[str]) -> str:
+    return "\n".join(f"- {line}" if not line.startswith("-") else line for line in notes)
+
+
+def _reduce_ask_notes(
+    client: LLMClient,
+    *,
+    kind: DriveQuestionKind,
+    question: str,
+    notes: list[str],
+    partial: bool,
+    limits: DriveAskCharLimits,
+    max_tokens: int | None,
+    temperature: float | None,
+) -> tuple[str, list[dict[str, str]]]:
+    collected = _format_collected_notes(notes)
+    partial_note = ""
+    if partial:
+        partial_note = (
+            "\n\n(Notes are from part of the file only; export or chunk limit may apply.)"
+        )
+    suffix = _user_message_suffix(truncated=partial, kind=kind)
+    reduce_prompt = _reduce_system_prompt(kind)
+
+    def build_messages(collected_text: str) -> list[dict[str, str]]:
+        reduce_user = (
+            f"Collected notes:\n{collected_text}{partial_note}\n\nQuestion: {question}{suffix}"
+        )
+        return [
+            {"role": "system", "content": reduce_prompt},
+            {"role": "user", "content": reduce_user},
+        ]
+
+    if len(collected) <= limits.reduce_max_chars:
+        messages = build_messages(collected)
+        answer = _complete_or_raise(
+            client,
+            messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        return answer, messages
+
+    reduced: list[str] = list(notes)
+    while len(reduced) > 1:
+        next_level: list[str] = []
+        for start in range(0, len(reduced), _REDUCE_BATCH_SIZE):
+            batch = reduced[start : start + _REDUCE_BATCH_SIZE]
+            if len(batch) == 1:
+                next_level.append(batch[0])
+                continue
+            batch_text = _format_collected_notes(batch)
+            if len(batch_text) <= limits.reduce_max_chars:
+                batch_messages = build_messages(batch_text)
+                merged = _complete_or_raise(
+                    client,
+                    batch_messages,
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                )
+                next_level.append(merged.strip())
+            else:
+                next_level.extend(batch)
+        if len(next_level) == len(reduced):
+            collected = _format_collected_notes(reduced)
+            messages = build_messages(collected)
+            answer = _complete_or_raise(
+                client,
+                messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            return answer, messages
+        reduced = next_level
+
+    messages = build_messages(reduced[0])
+    answer = _complete_or_raise(
+        client,
+        messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+    )
+    return answer, messages
 
 
 class DriveAskFlow:

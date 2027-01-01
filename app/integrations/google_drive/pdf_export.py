@@ -14,11 +14,20 @@ from app.integrations.google_drive.client import (
 )
 from app.integrations.google_drive.listing import assert_file_in_library_folder, library_folder_id
 from app.integrations.google_drive.mime_resolve import effective_mime_type
+from app.integrations.google_drive.names import sidecar_text_name_for_pdf
 from app.integrations.google_drive.pdf_text import PdfTextExtractionError, extract_pdf_text
 from app.integrations.google_drive.text_files import (
     find_plain_text_file_in_folder,
     upsert_plain_text_file_in_folder,
 )
+
+__all__ = [
+    "PdfTextExportResult",
+    "export_pdf_to_library_text",
+    "read_pdf_text_from_drive",
+    "sidecar_text_name_for_pdf",
+    "write_pdf_sidecar_to_library",
+]
 
 
 @dataclass(frozen=True)
@@ -30,13 +39,6 @@ class PdfTextExportResult:
     text_file_id: str | None
     text_file_name: str | None
     text_file_created: bool | None
-
-
-def sidecar_text_name_for_pdf(pdf_name: str) -> str:
-    stem = str(pdf_name or "").strip()
-    if stem.casefold().endswith(".pdf"):
-        stem = stem[:-4].rstrip()
-    return f"{stem}.txt" if stem else "document.txt"
 
 
 def read_pdf_text_from_drive(pdf_file_id: str) -> tuple[str, str, bool]:

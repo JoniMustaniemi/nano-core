@@ -8,6 +8,10 @@ from app.assistant.prompts import (
 )
 from app.config import get_settings
 from app.integrations.google_drive.chunking import iter_text_chunks
+from app.integrations.google_drive.llm_budget import (
+    DriveNormalizeCharLimits,
+    drive_normalize_char_limits,
+)
 from app.llm.factory import get_llm_client
 from app.runtime.activity import activity
 from app.runtime.status_copy import THINKING_DETAIL, THINKING_TITLE
@@ -34,12 +38,13 @@ def normalize_drive_cache_text(*, name: str, raw: str) -> str:
         source="assistant.drive_cache_normalize",
     )
     try:
-        if len(text) <= settings.google_drive_cache_normalize_single_shot_chars:
+        limits = drive_normalize_char_limits(name=name, max_output_tokens=_normalize_max_tokens())
+        if len(text) <= limits.single_shot_chars:
             try:
                 return _normalize_single_shot(name=name, raw=text)
             except DriveAskLlmError:
-                return _normalize_chunked(name=name, raw=text)
-        return _normalize_chunked(name=name, raw=text)
+                return _normalize_chunked(name=name, raw=text, limits=limits)
+        return _normalize_chunked(name=name, raw=text, limits=limits)
     finally:
         activity.release_to_idle(source="assistant.drive_cache_normalize")
 
@@ -63,11 +68,11 @@ def _normalize_single_shot(*, name: str, raw: str) -> str:
     )
 
 
-def _normalize_chunked(*, name: str, raw: str) -> str:
+def _normalize_chunked(*, name: str, raw: str, limits: DriveNormalizeCharLimits) -> str:
     settings = get_settings()
     chunks, chunks_dropped = iter_text_chunks(
         raw,
-        size=settings.google_drive_cache_normalize_chunk_chars,
+        size=limits.chunk_chars,
         overlap=settings.google_drive_cache_normalize_chunk_overlap,
         max_chunks=settings.google_drive_cache_normalize_max_chunks,
     )
@@ -102,7 +107,12 @@ def _normalize_chunked(*, name: str, raw: str) -> str:
         raise DriveAskLlmError("Normalization produced no output.")
 
     try:
-        return _merge_normalized_parts(name=name, parts=parts, chunks_dropped=chunks_dropped)
+        return _merge_normalized_parts(
+            name=name,
+            parts=parts,
+            chunks_dropped=chunks_dropped,
+            reduce_max_chars=limits.reduce_max_chars,
+        )
     except DriveAskLlmError:
         return _concat_normalized_parts(name=name, parts=parts, chunks_dropped=chunks_dropped)
 
@@ -112,12 +122,12 @@ def _merge_normalized_parts(
     name: str,
     parts: list[str],
     chunks_dropped: bool,
+    reduce_max_chars: int,
 ) -> str:
-    settings = get_settings()
     total_len = sum(len(part) for part in parts)
     if len(parts) == 1:
         return parts[0]
-    if total_len <= settings.google_drive_cache_normalize_reduce_max_chars:
+    if total_len <= reduce_max_chars:
         return _reduce_parts(name=name, parts=parts, chunks_dropped=chunks_dropped)
 
     reduced: list[str] = list(parts)
@@ -129,7 +139,7 @@ def _merge_normalized_parts(
                 next_level.append(batch[0])
                 continue
             batch_len = sum(len(item) for item in batch)
-            if batch_len <= settings.google_drive_cache_normalize_reduce_max_chars:
+            if batch_len <= reduce_max_chars:
                 next_level.append(_reduce_parts(name=name, parts=batch, chunks_dropped=False))
             else:
                 next_level.extend(batch)

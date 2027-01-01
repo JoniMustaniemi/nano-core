@@ -7,6 +7,7 @@ from googleapiclient.errors import HttpError
 
 from app.integrations.google_drive.auth import get_drive_service
 from app.integrations.google_drive.client import GoogleDriveNotFoundError, _raise_for_http_error
+from app.integrations.google_drive.names import sidecar_text_name_for_pdf
 
 
 class GoogleDriveLibraryFolderNotFoundError(RuntimeError):
@@ -155,6 +156,31 @@ def assert_file_in_library_folder(file_id: str) -> None:
     )
 
 
+_PDF_MIME = "application/pdf"
+_TEXT_PLAIN = "text/plain"
+
+
+def _filter_pdf_sidecar_text_files(files: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Hide ``.txt`` files that mirror a PDF in the same listing (legacy Nano sidecars)."""
+    pdf_sidecar_names = {
+        sidecar_text_name_for_pdf(str(entry["name"]))
+        for entry in files
+        if str(entry.get("mime_type") or "") == _PDF_MIME
+    }
+    if not pdf_sidecar_names:
+        return files
+
+    filtered: list[dict[str, str]] = []
+    for entry in files:
+        mime = str(entry.get("mime_type") or "")
+        name = str(entry.get("name") or "")
+        if mime == _TEXT_PLAIN or mime.startswith("text/"):
+            if name in pdf_sidecar_names:
+                continue
+        filtered.append(entry)
+    return filtered
+
+
 def list_selectable_files(
     *,
     page_size: int = 50,
@@ -209,6 +235,8 @@ def list_selectable_files(
                     "modified_time": str(item.get("modifiedTime") or ""),
                 }
             )
+
+    files = _filter_pdf_sidecar_text_files(files)
 
     next_token = result.get("nextPageToken")
     next_page_token = next_token if isinstance(next_token, str) and next_token.strip() else None
