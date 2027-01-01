@@ -22,6 +22,7 @@ _UNCERTAIN_LINE = "The file declines to illuminate that topic."
 
 @pytest.fixture(autouse=True)
 def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_QUESTION_FOCUS", "false")
     monkeypatch.setenv("GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS", "600")
     monkeypatch.setenv("GOOGLE_DRIVE_ASK_CHUNK_CHARS", "500")
     monkeypatch.setenv("GOOGLE_DRIVE_ASK_CHUNK_OVERLAP", "50")

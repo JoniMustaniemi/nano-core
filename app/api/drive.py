@@ -285,7 +285,7 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         file_id=str(metadata.get("id") or file_id),
         name=name,
         mime_type=mime_type,
-        content=raw_content,
+        content=content,
         truncated=truncated,
         size=size,
         raw_content=raw_content,

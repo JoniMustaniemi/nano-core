@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from app.assistant.flows.drive_ask_align import (
+    answer_from_source_material,
     drive_answer_is_unusable,
     polish_drive_answer_alignment,
 )
@@ -23,18 +24,23 @@ from app.assistant.prompts import (
 from app.config import get_settings
 from app.integrations.google_drive import format_file_content, read_file_content
 from app.integrations.google_drive.chunking import iter_text_chunks
+from app.integrations.google_drive.content_outline import outline_hints_for_focus
 from app.integrations.google_drive.context_store import load_cache_text
 from app.integrations.google_drive.keyword_context import has_keyword_context_hits
 from app.integrations.google_drive.llm_budget import DriveAskCharLimits, drive_ask_char_limits
+from app.integrations.google_drive.question_focus import infer_drive_question_focus
 from app.integrations.google_drive.question_intent import (
     DriveQuestionKind,
     classify_drive_question,
 )
 from app.integrations.google_drive.relevant_excerpt import (
-    excerpt_matches_question,
+    answer_reflects_document_topics,
+    document_anchored_topics,
+    excerpt_covers_document_topics,
     keyword_search_excerpt,
     select_relevant_chunks,
 )
+from app.integrations.google_drive.retrieval_terms import prioritize_retrieval_terms
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
@@ -180,6 +186,14 @@ def _user_message_suffix(*, truncated: bool, kind: DriveQuestionKind) -> str:
     return ""
 
 
+def _drive_question_block(question: str, intent_summary: str = "") -> str:
+    q = question.strip()
+    intent = intent_summary.strip()
+    if intent:
+        return f"Interpreted request: {intent}\n\nQuestion: {q}"
+    return f"Question: {q}"
+
+
 def _post_process_answer(
     client: LLMClient,
     *,
@@ -189,6 +203,8 @@ def _post_process_answer(
     file_name: str | None = None,
     messages_for_retry: list[dict[str, str]] | None = None,
     source_material: str = "",
+    file_content: str = "",
+    retrieval_terms: tuple[str, ...] = (),
 ) -> str:
     result = answer.strip()
     if summary_answer_needs_retry(question, result) and messages_for_retry is not None:
@@ -209,6 +225,35 @@ def _post_process_answer(
             max_tokens=max_tokens,
             temperature=temperature if temperature is not None else 0.3,
         )
+
+    corpus = (file_content or source_material).strip()
+    if (
+        corpus
+        and not _is_drive_no_answer_text(result)
+        and not _is_none_note(result)
+        and not answer_reflects_document_topics(
+            question,
+            result,
+            corpus,
+            extra_terms=retrieval_terms,
+        )
+    ):
+        focus = keyword_search_excerpt(
+            corpus,
+            question,
+            max_chars=12_000,
+            extra_terms=retrieval_terms,
+        ).strip()
+        material = focus or source_material.strip()
+        if material:
+            refreshed = answer_from_source_material(
+                client,
+                question=question,
+                file_name=file_name,
+                source_material=material,
+            )
+            if refreshed and not drive_answer_is_unusable(refreshed):
+                result = refreshed
 
     if (
         source_material.strip()
@@ -249,19 +294,28 @@ def _try_keyword_context_answer(
     question: str,
     kind: DriveQuestionKind,
     limits: DriveAskCharLimits,
+    retrieval_terms: tuple[str, ...] = (),
+    intent_summary: str = "",
 ) -> str | None:
-    if not has_keyword_context_hits(content, question):
+    if not document_anchored_topics(
+        question,
+        content,
+        extra_terms=retrieval_terms,
+    ) and not has_keyword_context_hits(content, question, extra_terms=retrieval_terms):
         return None
     excerpt = keyword_search_excerpt(
         content,
         question,
         max_chars=limits.single_shot_chars,
+        extra_terms=retrieval_terms,
     )
     if not excerpt.strip():
         return None
-    if len(content.strip()) > limits.single_shot_chars and not excerpt_matches_question(
+    if len(content.strip()) > limits.single_shot_chars and not excerpt_covers_document_topics(
         excerpt,
         question,
+        content,
+        extra_terms=retrieval_terms,
     ):
         return None
     partial = truncated or len(excerpt) < len(content.strip())
@@ -272,10 +326,20 @@ def _try_keyword_context_answer(
             truncated=partial,
             question=question,
             kind=kind,
+            file_content=content,
+            retrieval_terms=retrieval_terms,
+            intent_summary=intent_summary,
         )
     except DriveAskLlmError:
         return None
     if _is_drive_no_answer_text(answer):
+        return None
+    if not answer_reflects_document_topics(
+        question,
+        answer,
+        content,
+        extra_terms=retrieval_terms,
+    ):
         return None
     return answer
 
@@ -297,6 +361,16 @@ def answer_from_file_text(
         name=name,
         max_output_tokens=output_tokens,
     )
+    client = get_llm_client()
+    outline = outline_hints_for_focus(content)
+    focus = infer_drive_question_focus(
+        client,
+        question,
+        file_name=name,
+        content_outline=outline,
+    )
+    retrieval_terms = prioritize_retrieval_terms(question, content, focus.retrieval_terms)
+    intent_summary = focus.intent_summary
     if len(content) > limits.single_shot_chars:
         excerpt_answer = _try_keyword_context_answer(
             name=name,
@@ -305,6 +379,8 @@ def answer_from_file_text(
             question=question,
             kind=kind,
             limits=limits,
+            retrieval_terms=retrieval_terms,
+            intent_summary=intent_summary,
         )
         if excerpt_answer is not None:
             return excerpt_answer
@@ -316,6 +392,8 @@ def answer_from_file_text(
                 truncated=truncated,
                 question=question,
                 kind=kind,
+                retrieval_terms=retrieval_terms,
+                intent_summary=intent_summary,
             )
         except DriveAskLlmError:
             return _answer_chunked(
@@ -325,6 +403,8 @@ def answer_from_file_text(
                 question=question,
                 kind=kind,
                 limits=limits,
+                retrieval_terms=retrieval_terms,
+                intent_summary=intent_summary,
             )
     return _answer_chunked(
         name=name,
@@ -333,6 +413,8 @@ def answer_from_file_text(
         question=question,
         kind=kind,
         limits=limits,
+        retrieval_terms=retrieval_terms,
+        intent_summary=intent_summary,
     )
 
 
@@ -343,10 +425,14 @@ def _answer_single_shot(
     truncated: bool,
     question: str,
     kind: DriveQuestionKind,
+    file_content: str = "",
+    retrieval_terms: tuple[str, ...] = (),
+    intent_summary: str = "",
 ) -> str:
     file_body = format_file_content(name, content, truncated=truncated)
     suffix = _user_message_suffix(truncated=truncated, kind=kind)
-    user_message = f"{file_body}\n\nQuestion: {question}{suffix}"
+    question_block = _drive_question_block(question, intent_summary)
+    user_message = f"{file_body}\n\n{question_block}{suffix}"
     client = get_llm_client()
     max_tokens, temperature = _completion_options(kind)
     messages = [
@@ -367,6 +453,8 @@ def _answer_single_shot(
         file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
         source_material=content,
+        file_content=file_content or content,
+        retrieval_terms=retrieval_terms,
     )
 
 
@@ -378,6 +466,8 @@ def _answer_chunked(
     question: str,
     kind: DriveQuestionKind,
     limits: DriveAskCharLimits,
+    retrieval_terms: tuple[str, ...] = (),
+    intent_summary: str = "",
 ) -> str:
     settings = get_settings()
     all_chunks, split_dropped = iter_text_chunks(
@@ -390,16 +480,24 @@ def _answer_chunked(
         all_chunks,
         question,
         max_chunks=settings.google_drive_ask_max_chunks,
+        content=content,
+        anchor_tokens=document_anchored_topics(
+            question,
+            content,
+            extra_terms=retrieval_terms,
+        ),
+        extra_terms=retrieval_terms,
     )
     partial = truncated or split_dropped or rank_dropped
     client = get_llm_client()
     notes: list[str] = []
     chunk_prompt = _chunk_system_prompt(kind)
     max_tokens, temperature = _completion_options(kind)
+    question_block = _drive_question_block(question, intent_summary)
 
     for index, chunk in enumerate(chunks, start=1):
         user_message = (
-            f"File: {name} (part {index} of {len(chunks)})\n\n{chunk}\n\nQuestion: {question}"
+            f"File: {name} (part {index} of {len(chunks)})\n\n{chunk}\n\n{question_block}"
         )
         try:
             note = _complete_or_raise(
@@ -419,6 +517,19 @@ def _answer_chunked(
     if not notes:
         return _drive_uncertain_reply(client, question=question, file_name=name)
 
+    focus_excerpt = keyword_search_excerpt(
+        content,
+        question,
+        max_chars=min(limits.single_shot_chars, 8_000),
+        extra_terms=retrieval_terms,
+    ).strip()
+    if focus_excerpt and document_anchored_topics(
+        question,
+        content,
+        extra_terms=retrieval_terms,
+    ):
+        notes.insert(0, f"Keyword-focused file excerpt:\n{focus_excerpt}")
+
     answer, messages = _reduce_ask_notes(
         client,
         kind=kind,
@@ -428,11 +539,13 @@ def _answer_chunked(
         limits=limits,
         max_tokens=max_tokens,
         temperature=temperature,
+        intent_summary=intent_summary,
     )
     alignment_source = keyword_search_excerpt(
         content,
         question,
         max_chars=12_000,
+        extra_terms=retrieval_terms,
     ).strip()
     if not alignment_source:
         alignment_source = _format_collected_notes(notes)
@@ -444,6 +557,8 @@ def _answer_chunked(
         file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
         source_material=alignment_source,
+        file_content=content,
+        retrieval_terms=retrieval_terms,
     )
 
 
@@ -461,6 +576,7 @@ def _reduce_ask_notes(
     limits: DriveAskCharLimits,
     max_tokens: int | None,
     temperature: float | None,
+    intent_summary: str = "",
 ) -> tuple[str, list[dict[str, str]]]:
     collected = _format_collected_notes(notes)
     partial_note = ""
@@ -470,10 +586,11 @@ def _reduce_ask_notes(
         )
     suffix = _user_message_suffix(truncated=partial, kind=kind)
     reduce_prompt = _reduce_system_prompt(kind)
+    question_block = _drive_question_block(question, intent_summary)
 
     def build_messages(collected_text: str) -> list[dict[str, str]]:
         reduce_user = (
-            f"Collected notes:\n{collected_text}{partial_note}\n\nQuestion: {question}{suffix}"
+            f"Collected notes:\n{collected_text}{partial_note}\n\n{question_block}{suffix}"
         )
         return [
             {"role": "system", "content": reduce_prompt},

@@ -271,7 +271,7 @@ def test_put_cache_stores_extract_for_content(
     assert payload["normalization_pending"] is False
     assert payload["normalization_applied"] is False
     normalize_spy.assert_not_called()
-    assert client.get("/api/drive/cache/content").text == "raw messy text"
+    assert client.get("/api/drive/cache/content").text == "## raw messy text"
     assert client.get("/api/drive/cache/raw-content").text == "raw messy text"
 
 
@@ -300,7 +300,7 @@ def test_put_cache_plain_text_unchanged(
     payload = response.json()
     assert payload["normalization_pending"] is False
     assert payload["normalization_applied"] is False
-    assert client.get("/api/drive/cache/content").text == "raw only"
+    assert client.get("/api/drive/cache/content").text == "## raw only"
 
 
 def test_put_cache_pdf(
@@ -339,7 +339,7 @@ def test_put_cache_pdf(
 
     content = client.get("/api/drive/cache/content")
     assert content.status_code == 200
-    assert content.text == "Chapter one"
+    assert content.text == "## Chapter one"
 
 
 def test_put_cache_is_ready_immediately_without_background_normalize(
@@ -379,7 +379,7 @@ def test_put_cache_is_ready_immediately_without_background_normalize(
 
     content = client.get("/api/drive/cache/content")
     assert content.status_code == 200
-    assert content.text == "hello"
+    assert content.text == "## hello"
 
 
 def test_export_pdf_as_txt_returns_410(client: TestClient) -> None:

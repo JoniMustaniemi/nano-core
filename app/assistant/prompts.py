@@ -364,6 +364,21 @@ _DRIVE_ASK_ANSWER_FIX = _section(
 
 DRIVE_ASK_ANSWER_FIX_PROMPT = _section(_DRIVE_ASK_ANSWER_FIX)
 
+_DRIVE_ASK_QUESTION_FOCUS = _section(
+    "You interpret what a user wants from a cached document before any text search runs.",
+    "Do not answer the question and do not use outside knowledge.",
+    "Infer the concrete topics, names, mechanics, or sections they care about.",
+    "search_terms must be short strings suitable for keyword search in plain text "
+    "(nouns, game systems, headings, names, numbers when specific).",
+    "Prefer terms the user likely expects to appear verbatim in the document.",
+    "When a document outline is provided, pick search_terms from those headings/topics when they fit the question.",
+    "Use the same language as the user's message for user_intent and search terms when possible.",
+    'Return JSON only: {"user_intent": "one sentence", "search_terms": ["...", "..."]}.',
+    "Include 1–8 search_terms; omit filler words (how, tell, please, you, file).",
+)
+
+DRIVE_ASK_QUESTION_FOCUS_PROMPT = _section(_DRIVE_ASK_QUESTION_FOCUS)
+
 _DRIVE_CACHE_NORMALIZE = _section(
     "You reorganize messy text extracted from a spreadsheet or PDF into a readable plain-text document.",
     "Use the same language as the source. Do not translate.",
