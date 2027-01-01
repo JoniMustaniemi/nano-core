@@ -8,6 +8,12 @@ from googleapiclient.http import MediaIoBaseDownload
 
 from app.config import get_settings
 from app.integrations.google_drive.auth import get_drive_service
+from app.integrations.google_drive.mime_resolve import effective_mime_type
+from app.integrations.google_drive.office_text import (
+    OfficeTextExtractionError,
+    extract_office_text,
+    is_office_mime,
+)
 
 MIME_GOOGLE_DOC = "application/vnd.google-apps.document"
 MIME_GOOGLE_SHEET = "application/vnd.google-apps.spreadsheet"
@@ -60,6 +66,16 @@ def _is_textual_mime(mime_type: str) -> bool:
     return any(mime_type.startswith(prefix) for prefix in _TEXTUAL_MIME_PREFIXES)
 
 
+def _clip_extracted_text(text: str, limit: int, truncated_download: bool) -> tuple[str, bool]:
+    text_bytes = text.encode("utf-8")
+    truncated = truncated_download
+    if len(text_bytes) > limit:
+        clipped, _ = _truncate_bytes(text_bytes, limit)
+        text = _decode_text(clipped)
+        truncated = True
+    return text, truncated
+
+
 def get_file_metadata(file_id: str) -> dict[str, str | int | None]:
     service = get_drive_service()
     try:
@@ -104,23 +120,32 @@ def read_file_content(file_id: str) -> tuple[str, str, bool]:
     """
     metadata = get_file_metadata(file_id)
     name = str(metadata.get("name") or file_id)
-    mime_type = str(metadata.get("mimeType") or "")
+    raw_mime = str(metadata.get("mimeType") or "")
+    resolved_mime = effective_mime_type(raw_mime, name)
     limit = _max_export_bytes()
 
-    export_mime = _EXPORT_MIME.get(mime_type)
+    export_mime = _EXPORT_MIME.get(raw_mime)
     if export_mime is not None:
         data, truncated = _download_export(file_id, export_mime, limit)
         return name, _decode_text(data), truncated
 
-    if mime_type == MIME_PDF:
-        from app.integrations.google_drive.pdf_export import export_pdf_to_library_text
+    if resolved_mime == MIME_PDF:
+        from app.integrations.google_drive.pdf_export import read_pdf_text_from_drive
 
-        exported = export_pdf_to_library_text(file_id, write_sidecar=True)
-        return exported.pdf_name, exported.text, exported.truncated
+        return read_pdf_text_from_drive(file_id)
 
-    if not _is_textual_mime(mime_type):
+    if is_office_mime(resolved_mime):
+        data, truncated_download = _download_media(file_id, limit)
+        try:
+            extracted = extract_office_text(data, resolved_mime)
+        except OfficeTextExtractionError as exc:
+            raise GoogleDriveBinaryNotSupportedError(str(exc)) from exc
+        text, truncated = _clip_extracted_text(extracted, limit, truncated_download)
+        return name, text, truncated
+
+    if not _is_textual_mime(resolved_mime):
         raise GoogleDriveBinaryNotSupportedError(
-            f"File '{name}' has type {mime_type or 'unknown'}; only text-like files are supported."
+            f"File '{name}' has type {resolved_mime or 'unknown'}; only text-like files are supported."
         )
 
     data, truncated = _download_media(file_id, limit)

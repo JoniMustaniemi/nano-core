@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nano-core"
-version = "0.1.70"
+version = "0.1.71"
 description = ""
 readme = "README.md"
 requires-python = ">=3.12"
@@ -22,6 +22,9 @@ dependencies = [
   "uvicorn[standard]>=0.30.0",
   "python-multipart>=0.0.9",
   "pypdf>=5.0.0",
+  "mammoth>=1.8.0",
+  "openpyxl>=3.1.0",
+  "python-pptx>=1.0.0",
 ]
 
 [project.optional-dependencies]
@@ -75,6 +78,10 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["vosk"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["mammoth", "openpyxl", "pptx", "pptx.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

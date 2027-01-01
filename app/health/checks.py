@@ -174,15 +174,23 @@ def _test_failure_health_check() -> HealthCheckResult:
     )
 
 
+_REQUIRED_PACKAGES: tuple[str, ...] = ("pypdf", "mammoth", "openpyxl", "pptx")
+
+
 def _python_packages_health_check() -> HealthCheckResult:
-    try:
-        import pypdf  # noqa: F401
-    except ImportError:
+    missing: list[str] = []
+    for package in _REQUIRED_PACKAGES:
+        try:
+            __import__(package)
+        except ImportError:
+            missing.append(package)
+    if missing:
+        names = ", ".join(missing)
         return HealthCheckResult(
             name="python_packages",
             ok=False,
             detail=(
-                "Missing Python package: pypdf. On the Pi run: "
+                f"Missing Python package(s): {names}. On the Pi run: "
                 "cd /home/nano/nano-core && .venv/bin/pip install -e . && "
                 "sudo systemctl restart nano-core"
             ),

@@ -44,7 +44,10 @@ _SELECTABLE_FILES_MIME_QUERY = (
     "mimeType='application/pdf' or "
     "mimeType contains 'text/' or "
     "mimeType='application/json' or "
-    "mimeType='application/xml'"
+    "mimeType='application/xml' or "
+    "mimeType='application/vnd.openxmlformats-officedocument.wordprocessingml.document' or "
+    "mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' or "
+    "mimeType='application/vnd.openxmlformats-officedocument.presentationml.presentation'"
 )
 
 _FOLDER_MIME = "application/vnd.google-apps.folder"
