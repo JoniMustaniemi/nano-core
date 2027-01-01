@@ -5,17 +5,42 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import get_settings
 from app.integrations.google_drive import (
     GoogleDriveAccessError,
     GoogleDriveAuthenticationError,
     GoogleDriveNotFoundError,
 )
+from app.integrations.google_drive.ask_jobs import reset_drive_ask_job
 from app.main import app
 
 
 @pytest.fixture
 def client() -> TestClient:
     return TestClient(app)
+
+
+@pytest.fixture
+def isolated_drive_cache(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    cache_dir = tmp_path / "drive_context"
+    monkeypatch.setenv("GOOGLE_DRIVE_CACHE_DIR", str(cache_dir))
+    monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND", "false")
+    get_settings.cache_clear()
+    yield cache_dir
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def sync_drive_ask_background(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_BACKGROUND", "false")
+    get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def clear_drive_ask_job() -> None:
+    reset_drive_ask_job()
+    yield
+    reset_drive_ask_job()
 
 
 @pytest.fixture
@@ -226,3 +251,76 @@ def test_post_drive_ask_from_cache_only(
     assert response.status_code in {200, 404}
     if response.status_code == 200:
         flow.answer_cached.assert_called_once()
+
+
+def test_get_drive_ask_status_idle(client: TestClient) -> None:
+    response = client.get("/api/drive/ask")
+    assert response.status_code == 200
+    assert response.json()["status"] == "idle"
+
+
+def test_post_drive_ask_background_pending(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_drive_cache,
+) -> None:
+    from unittest.mock import MagicMock
+
+    from app.integrations.google_drive import replace_cache
+
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_BACKGROUND", "true")
+    get_settings.cache_clear()
+    replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="hello",
+        truncated=False,
+    )
+    monkeypatch.setattr(
+        "app.integrations.google_drive.ask_jobs.run_background",
+        lambda _fn, **_: MagicMock(),
+    )
+
+    response = client.post("/api/drive/ask", json={"question": "What is this?"})
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["status"] == "pending"
+    assert payload["question"] == "What is this?"
+
+    status = client.get("/api/drive/ask")
+    assert status.json()["status"] == "pending"
+
+
+def test_post_drive_ask_background_completes(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_drive_cache,
+) -> None:
+    from app.integrations.google_drive import replace_cache
+
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_BACKGROUND", "true")
+    get_settings.cache_clear()
+    replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="hello",
+        truncated=False,
+    )
+    flow = MagicMock()
+    flow.answer_cached.return_value = "Background answer."
+    monkeypatch.setattr("app.api.drive._drive_ask_flow", flow)
+    monkeypatch.setattr(
+        "app.integrations.google_drive.ask_jobs.run_background",
+        lambda fn, **_: fn(),
+    )
+
+    post = client.post("/api/drive/ask", json={"question": "Salary?"})
+    assert post.status_code == 202
+
+    poll = client.get("/api/drive/ask")
+    assert poll.status_code == 200
+    body = poll.json()
+    assert body["status"] == "ready"
+    assert body["content"] == "Background answer."

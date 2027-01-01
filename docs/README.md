@@ -137,7 +137,7 @@ SQLite file from `database_url` (default `./data/nano_core.sqlite3`). Tables in 
 | `GET /api/drive/files/{file_id}/content` | Google Drive file content as text (read-only) |
 | `GET /api/drive/library` | List Drive files selectable for caching |
 | `GET/PUT/DELETE /api/drive/cache` | Singleton on-disk text cache for one Drive file |
-| `POST /api/drive/ask` | Answer from cache (`question` only) or live file (`file_url` + `question`) |
+| `GET/POST /api/drive/ask` | Cached Q&A: `POST` starts job (**202** + `status: pending`), `GET` polls; live `file_url` still sync **200** |
 | `POST /api/voice` | TTS request |
 | `GET /api/voice/mode` | Current Pi wake-word listening mode |
 | `PUT /api/voice/mode` | Enable/disable Pi wake-word listening |
@@ -187,7 +187,8 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/cache/raw-content` | `text/plain` extracted text before LLM tidy (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache). Returns quickly with raw extract in cache; LLM tidy runs in the background when enabled (`normalization_pending: true` until finished). |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
-| `POST /api/drive/ask` | JSON `{ question }` uses cache, or `{ file_url?, question }` for live read |
+| `POST /api/drive/ask` | JSON `{ question }` uses cache (async when `GOOGLE_DRIVE_ASK_BACKGROUND`, default `true`: **202** pending, poll `GET`); `{ file_url?, question }` for live read (**200** sync) |
+| `GET /api/drive/ask` | `{ status: idle \| pending \| ready \| error, question?, content?, detail? }` |
 
 `file_id` / URLs use the same rules as `parse_drive_file_id` on the server. Clients can use **library → PUT cache → POST ask** without sending URLs on every question.
 
@@ -229,6 +230,7 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `true` | Run one LLM tidy pass when caching a file (`PUT /api/drive/cache`) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND` | `true` | Run LLM tidy on a background thread after `PUT` (avoids Cloudflare **524** timeouts on Pages) |
+| `GOOGLE_DRIVE_ASK_BACKGROUND` | `true` | Run cached Drive Q&A on a background thread after `POST` (avoids **524** on chunked asks via Pages) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_SINGLE_SHOT_CHARS` | `6000` | Max length for one tidy LLM call (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_CHUNK_CHARS` | `3000` | Max characters per tidy map step (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_CHUNKS` | `32` | Max tidy map steps |
