@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     google_drive_locale: Literal["fi", "en"] = "fi"
     google_drive_ask_summary_max_tokens: int = Field(default=768, ge=256)
     google_drive_ask_factual_temperature: float = Field(default=0.25, ge=0.0, le=1.0)
-    google_drive_cache_normalize_enabled: bool = True
-    google_drive_cache_normalize_background: bool = True
+    google_drive_cache_normalize_enabled: bool = False
+    google_drive_cache_normalize_background: bool = False
     google_drive_ask_background: bool = True
     google_drive_cache_normalize_single_shot_chars: int = Field(default=6000, ge=500)
     google_drive_cache_normalize_chunk_chars: int = Field(default=3000, ge=500)
