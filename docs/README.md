@@ -182,13 +182,13 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
 | `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
-| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size?, normalization_applied, normalization_pending }` or **404** if empty |
+| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size?, normalization_applied, normalization_pending, normalization_method?, normalization_error? }` or **404** if empty |
 | `GET /api/drive/cache/content` | `text/plain` cached body for Q&A (after LLM tidy when applied); headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
 | `GET /api/drive/cache/raw-content` | `text/plain` extracted text before LLM tidy (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache). Returns quickly with raw extract in cache; LLM tidy runs in the background when enabled (`normalization_pending: true` until finished). |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
-| `POST /api/drive/ask` | JSON `{ question }` uses cache (async when `GOOGLE_DRIVE_ASK_BACKGROUND`, default `true`: **202** pending, poll `GET`); `{ file_url?, question }` for live read (**200** sync) |
-| `GET /api/drive/ask` | `{ status: idle \| pending \| ready \| error, question?, content?, detail? }` |
+| `POST /api/drive/ask` | JSON `{ question }` uses cache (async when `GOOGLE_DRIVE_ASK_BACKGROUND`, default `true`: **202** pending + `job_id`, poll `GET /api/drive/ask?job_id=`); `{ file_url?, question }` for live read (**200** sync). Ask state is persisted under `data/drive_context/ask_job.json`. |
+| `GET /api/drive/ask` | `{ status: idle \| pending \| ready \| error, job_id?, question?, content?, detail? }` (optional `?job_id=` from **202** body; state in `ask_job.json`) |
 
 `file_id` / URLs use the same rules as `parse_drive_file_id` on the server. Clients can use **library → PUT cache → POST ask** without sending URLs on every question.
 
@@ -236,11 +236,13 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_CHUNKS` | `32` | Max tidy map steps |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_TOKENS` | `2048` | Output token budget per tidy LLM call |
 
-On cache, extracted text is saved as `content.raw.txt`; tidied text is stored in `content.txt` for Q&A (`normalization_applied` in cache meta). If a single tidy call fails, Nano retries with chunks; if merge still fails, parts are concatenated with headings so nothing is dropped.
+On cache, extracted text is saved as `content.raw.txt`; tidied text is stored in `content.txt` for Q&A (`normalization_applied`, `normalization_method`, `normalization_error` in cache meta). Tidy uses generic structure preparse, LLM document layout, and a quality gate; failures fall back to rules-only preparse when it improves layout.
 
 **Supported file types (text for Q&A):** Google Docs/Sheets/Slides (export), uploaded PDF (`pypdf`), Office Open XML (`.docx` / `.xlsx` / `.pptx`), and text-like files (including XML/JSON when Drive labels them or the extension is known). Mislabeled `application/octet-stream` uploads are routed by file extension. Reading any shared file does not require the **Nano** folder. PDF text is cached on the Pi only (`PUT /api/drive/cache`); legacy Drive `.txt` sidecars are not created. The library list hides `.txt` files that match a PDF sidecar name when the PDF is in the same page. `POST /api/drive/files/{id}/export-txt` returns **410 Gone**.
 
 Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and an optional length retry for overview questions. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
+
+**Smoke (cached ask):** after `PUT /api/drive/cache`, `POST /api/drive/ask` with `{"question":"…"}` should return **202** within a few seconds (not hang until Cloudflare **524**). Poll `GET /api/drive/ask?job_id=<from body>` until `status` is `ready` or `error` with a `detail` string. `GET /api/health` `version` should match the deployed `pyproject.toml` patch version.
 
 Legacy `POST /api/chat` Drive short-circuit returns **200** with the same LLM failure text in `content` instead of HTTP 503.
 

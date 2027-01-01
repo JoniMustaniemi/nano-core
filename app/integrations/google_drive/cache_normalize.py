@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from app.assistant.flows.drive_ask import DriveAskLlmError, _complete_or_raise
 from app.assistant.prompts import (
     DRIVE_CACHE_NORMALIZE_CHUNK_PROMPT,
     DRIVE_CACHE_NORMALIZE_PROMPT,
     DRIVE_CACHE_NORMALIZE_REDUCE_PROMPT,
+    DRIVE_CACHE_NORMALIZE_RETRY_PROMPT,
 )
 from app.config import get_settings
 from app.integrations.google_drive.chunking import iter_text_chunks
@@ -12,6 +15,9 @@ from app.integrations.google_drive.llm_budget import (
     DriveNormalizeCharLimits,
     drive_normalize_char_limits,
 )
+from app.integrations.google_drive.structure_preparse import detect_content_kind, structure_preparse
+from app.integrations.google_drive.tidy_quality_gate import tidy_passes_quality_gate
+from app.integrations.google_drive.user_copy import drive_http_detail
 from app.llm.factory import get_llm_client
 from app.runtime.activity import activity
 from app.runtime.status_copy import THINKING_DETAIL, THINKING_TITLE
@@ -20,17 +26,24 @@ _NORMALIZE_TEMPERATURE = 0.2
 _REDUCE_BATCH_SIZE = 4
 
 
-def normalize_drive_cache_text(*, name: str, raw: str) -> str:
-    """
-    Reorganize extracted file text into a readable document (one-time at cache).
-    """
+@dataclass(frozen=True, slots=True)
+class NormalizeCacheResult:
+    text: str
+    applied: bool
+    method: str
+    error: str | None = None
+
+
+def normalize_drive_cache_text(*, name: str, raw: str) -> NormalizeCacheResult:
+    """Reorganize extracted file text into a readable document (one-time at cache)."""
     text = str(raw or "")
+    preparsed = structure_preparse(text)
     if not text.strip():
-        return text
+        return NormalizeCacheResult(text=text, applied=False, method="failed")
 
     settings = get_settings()
     if not settings.google_drive_cache_normalize_enabled:
-        return text
+        return NormalizeCacheResult(text=text, applied=False, method="disabled")
 
     activity.working(
         title=THINKING_TITLE,
@@ -39,14 +52,64 @@ def normalize_drive_cache_text(*, name: str, raw: str) -> str:
     )
     try:
         limits = drive_normalize_char_limits(name=name, max_output_tokens=_normalize_max_tokens())
-        if len(text) <= limits.single_shot_chars:
-            try:
-                return _normalize_single_shot(name=name, raw=text)
-            except DriveAskLlmError:
-                return _normalize_chunked(name=name, raw=text, limits=limits)
-        return _normalize_chunked(name=name, raw=text, limits=limits)
+        llm_error: str | None = None
+        try:
+            tidy = _normalize_with_llm(name=name, raw=preparsed, limits=limits)
+            if tidy_passes_quality_gate(raw=preparsed, tidy=tidy):
+                return NormalizeCacheResult(
+                    text=tidy,
+                    applied=True,
+                    method="llm_document",
+                )
+            retry = _normalize_with_llm(
+                name=name,
+                raw=preparsed,
+                limits=limits,
+                retry=True,
+            )
+            if tidy_passes_quality_gate(raw=preparsed, tidy=retry):
+                return NormalizeCacheResult(
+                    text=retry,
+                    applied=True,
+                    method="llm_document",
+                )
+            llm_error = "Tidy did not add enough structure."
+            fallback_text = retry if retry.strip() else tidy
+        except DriveAskLlmError as exc:
+            llm_error = drive_http_detail(exc)
+            fallback_text = preparsed
+
+        rules_improved = preparsed.strip() != text.strip()
+        if rules_improved:
+            return NormalizeCacheResult(
+                text=preparsed,
+                applied=True,
+                method="rules_only",
+                error=llm_error,
+            )
+        return NormalizeCacheResult(
+            text=fallback_text if fallback_text.strip() else text,
+            applied=False,
+            method="failed",
+            error=llm_error,
+        )
     finally:
         activity.release_to_idle(source="assistant.drive_cache_normalize")
+
+
+def _normalize_with_llm(
+    *,
+    name: str,
+    raw: str,
+    limits: DriveNormalizeCharLimits,
+    retry: bool = False,
+) -> str:
+    if len(raw) <= limits.single_shot_chars:
+        try:
+            return _normalize_single_shot(name=name, raw=raw, retry=retry)
+        except DriveAskLlmError:
+            return _normalize_chunked(name=name, raw=raw, limits=limits, retry=retry)
+    return _normalize_chunked(name=name, raw=raw, limits=limits, retry=retry)
 
 
 def _normalize_max_tokens() -> int:
@@ -54,13 +117,23 @@ def _normalize_max_tokens() -> int:
     return max(settings.google_drive_cache_normalize_max_tokens, settings.llm_max_tokens)
 
 
-def _normalize_single_shot(*, name: str, raw: str) -> str:
-    user_message = f"File: {name}\n\n{text_excerpt_label()}\n\n{raw}"
+def _kind_hint(raw: str) -> str:
+    kind = detect_content_kind(raw)
+    if kind == "sheet_heavy":
+        return "Detected sheet-like rows: expand multi-column lines, bullets under headings."
+    if kind == "prose":
+        return "Detected prose: use paragraphs and headings, not one wall of text."
+    return "Detected mixed layout: combine headings, lists, and labeled values."
+
+
+def _normalize_single_shot(*, name: str, raw: str, retry: bool = False) -> str:
+    prompt = DRIVE_CACHE_NORMALIZE_RETRY_PROMPT if retry else DRIVE_CACHE_NORMALIZE_PROMPT
+    user_message = f"File: {name}\n{_kind_hint(raw)}\n\n{text_excerpt_label()}\n\n{raw}"
     client = get_llm_client()
     return _complete_or_raise(
         client,
         [
-            {"role": "system", "content": DRIVE_CACHE_NORMALIZE_PROMPT},
+            {"role": "system", "content": prompt},
             {"role": "user", "content": user_message},
         ],
         max_tokens=_normalize_max_tokens(),
@@ -68,8 +141,15 @@ def _normalize_single_shot(*, name: str, raw: str) -> str:
     )
 
 
-def _normalize_chunked(*, name: str, raw: str, limits: DriveNormalizeCharLimits) -> str:
+def _normalize_chunked(
+    *,
+    name: str,
+    raw: str,
+    limits: DriveNormalizeCharLimits,
+    retry: bool = False,
+) -> str:
     settings = get_settings()
+    prompt = DRIVE_CACHE_NORMALIZE_RETRY_PROMPT if retry else DRIVE_CACHE_NORMALIZE_CHUNK_PROMPT
     chunks, chunks_dropped = iter_text_chunks(
         raw,
         size=limits.chunk_chars,
@@ -84,13 +164,14 @@ def _normalize_chunked(*, name: str, raw: str, limits: DriveNormalizeCharLimits)
     parts: list[str] = []
     for index, chunk in enumerate(chunks, start=1):
         user_message = (
-            f"File: {name} (part {index} of {len(chunks)})\n\n{text_excerpt_label()}\n\n{chunk}"
+            f"File: {name} (part {index} of {len(chunks)})\n{_kind_hint(chunk)}\n\n"
+            f"{text_excerpt_label()}\n\n{chunk}"
         )
         try:
             part = _complete_or_raise(
                 client,
                 [
-                    {"role": "system", "content": DRIVE_CACHE_NORMALIZE_CHUNK_PROMPT},
+                    {"role": "system", "content": prompt},
                     {"role": "user", "content": user_message},
                 ],
                 max_tokens=max_tokens,

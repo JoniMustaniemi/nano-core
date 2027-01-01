@@ -1,15 +1,18 @@
 from __future__ import annotations
 
+import logging
 import threading
 
-from app.assistant.flows.drive_ask import DriveAskLlmError
 from app.config import get_settings
 from app.integrations.google_drive.cache_normalize import normalize_drive_cache_text
 from app.integrations.google_drive.context_store import (
     DriveCacheStaleError,
     finish_cache_normalization,
 )
+from app.integrations.google_drive.structure_preparse import structure_preparse
 from app.runtime.background import run_background
+
+logger = logging.getLogger(__name__)
 
 _normalize_lock = threading.Lock()
 
@@ -47,12 +50,35 @@ def _run_normalize(
     name: str,
     raw_content: str,
 ) -> None:
+    cache_content = raw_content
+    normalization_applied = False
+    normalization_error: str | None = None
+    normalization_method: str | None = None
+
     try:
-        cache_content = normalize_drive_cache_text(name=name, raw=raw_content)
-        normalization_applied = True
-    except DriveAskLlmError:
-        cache_content = raw_content
-        normalization_applied = False
+        result = normalize_drive_cache_text(name=name, raw=raw_content)
+        cache_content = result.text
+        normalization_applied = result.applied
+        normalization_method = result.method
+        normalization_error = result.error
+        if result.error:
+            logger.warning(
+                "Drive cache normalize finished with method=%s error=%s",
+                result.method,
+                result.error,
+            )
+    except Exception as exc:
+        logger.warning("Drive cache normalize crashed: %s", exc, exc_info=True)
+        preparse = structure_preparse(raw_content)
+        normalization_error = str(exc) or "Drive cache normalize failed."
+        if preparse.strip() != raw_content.strip():
+            cache_content = preparse
+            normalization_applied = True
+            normalization_method = "rules_only"
+        else:
+            cache_content = raw_content
+            normalization_applied = False
+            normalization_method = "failed"
 
     try:
         finish_cache_normalization(
@@ -60,6 +86,8 @@ def _run_normalize(
             cached_at=cached_at,
             content=cache_content,
             normalization_applied=normalization_applied,
+            normalization_error=normalization_error,
+            normalization_method=normalization_method,
         )
     except DriveCacheStaleError:
         return

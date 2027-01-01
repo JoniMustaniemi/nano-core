@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Response
+import logging
+
+from fastapi import APIRouter, HTTPException, Query, Response
 from googleapiclient.errors import HttpError
 from pydantic import BaseModel, Field
 
@@ -45,6 +47,7 @@ from app.integrations.google_drive.user_copy import drive_http_detail, drive_use
 from app.llm.schemas import ChatResponse
 
 router = APIRouter(prefix="/drive", tags=["drive"])
+logger = logging.getLogger(__name__)
 
 _drive_ask_flow = DriveAskFlow()
 
@@ -83,6 +86,8 @@ class DriveCacheResponse(BaseModel):
     size: int | None = None
     normalization_applied: bool = False
     normalization_pending: bool = False
+    normalization_error: str | None = None
+    normalization_method: str | None = None
     text_export: DriveTextExportInfo | None = None
 
 
@@ -100,15 +105,18 @@ class DriveAskStatusResponse(BaseModel):
     question: str | None = None
     content: str | None = None
     detail: str | None = None
+    job_id: int | None = None
     speak: bool = False
 
 
 def _ask_status_response(snapshot: DriveAskJobSnapshot) -> DriveAskStatusResponse:
+    job_id = snapshot.job_id or snapshot.generation or None
     return DriveAskStatusResponse(
         status=snapshot.status,
         question=snapshot.question,
         content=snapshot.content,
         detail=snapshot.detail,
+        job_id=job_id if job_id else None,
         speak=False,
     )
 
@@ -127,6 +135,8 @@ def _cache_response(
         size=meta.size,
         normalization_applied=meta.normalization_applied,
         normalization_pending=meta.normalization_pending,
+        normalization_error=meta.normalization_error,
+        normalization_method=meta.normalization_method,
         text_export=text_export,
     )
 
@@ -362,8 +372,18 @@ def export_drive_pdf_as_txt(file_id: str) -> None:
 
 
 @router.get("/ask", response_model=DriveAskStatusResponse)
-def get_drive_ask_status() -> DriveAskStatusResponse:
-    return _ask_status_response(read_drive_ask_job())
+def get_drive_ask_status(
+    job_id: int | None = Query(default=None, ge=1),
+) -> DriveAskStatusResponse:
+    try:
+        snapshot = read_drive_ask_job(job_id=job_id)
+    except Exception as exc:
+        logger.exception("GET /api/drive/ask failed")
+        raise HTTPException(
+            status_code=503,
+            detail=drive_user_text("llm_failure") if not str(exc).strip() else str(exc),
+        ) from exc
+    return _ask_status_response(snapshot)
 
 
 @router.post("/ask", response_model=None)
@@ -398,17 +418,23 @@ def ask_drive_file(
     if settings.google_drive_ask_background:
         try:
             load_cache_meta()
+            generation = schedule_drive_cached_ask(
+                request.question,
+                answer_cached=_drive_ask_flow.answer_cached,
+            )
         except DriveCacheMissingError as exc:
             raise drive_error_to_http(exc) from exc
-
-        schedule_drive_cached_ask(
-            request.question,
-            answer_cached=_drive_ask_flow.answer_cached,
-        )
+        except Exception as exc:
+            logger.exception("POST /api/drive/ask failed")
+            raise HTTPException(
+                status_code=503,
+                detail=str(exc) or drive_user_text("llm_failure"),
+            ) from exc
         response.status_code = 202
         return DriveAskStatusResponse(
             status="pending",
             question=request.question.strip(),
+            job_id=generation,
             speak=False,
         )
 
@@ -416,5 +442,11 @@ def ask_drive_file(
         content = _drive_ask_flow.answer_cached(request.question)
     except (DriveCacheMissingError, DriveAskLlmError) as exc:
         raise drive_error_to_http(exc) from exc
+    except Exception as exc:
+        logger.exception("POST /api/drive/ask (sync) failed")
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc) or drive_user_text("llm_failure"),
+        ) from exc
 
     return ChatResponse(content=content, speak=False)

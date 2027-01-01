@@ -29,6 +29,8 @@ class DriveCacheMeta:
     size: int | None = None
     normalization_applied: bool = False
     normalization_pending: bool = False
+    normalization_error: str | None = None
+    normalization_method: str | None = None
 
 
 class DriveCacheStaleError(RuntimeError):
@@ -45,12 +47,16 @@ def cache_exists() -> bool:
 
 
 def clear_cache() -> None:
+    from app.integrations.google_drive.ask_job_store import reset_drive_ask_job
+
     root = _cache_root()
     if not root.exists():
+        reset_drive_ask_job()
         return
     for path in root.iterdir():
         if path.is_file():
             path.unlink(missing_ok=True)
+    reset_drive_ask_job()
 
 
 def replace_cache(
@@ -118,6 +124,16 @@ def load_cache_meta() -> DriveCacheMeta:
         size=int(data["size"]) if data.get("size") is not None else None,
         normalization_applied=bool(data.get("normalization_applied", False)),
         normalization_pending=bool(data.get("normalization_pending", False)),
+        normalization_error=(
+            str(data["normalization_error"])
+            if data.get("normalization_error") is not None
+            else None
+        ),
+        normalization_method=(
+            str(data["normalization_method"])
+            if data.get("normalization_method") is not None
+            else None
+        ),
     )
 
 
@@ -127,6 +143,8 @@ def finish_cache_normalization(
     cached_at: str,
     content: str,
     normalization_applied: bool,
+    normalization_error: str | None = None,
+    normalization_method: str | None = None,
 ) -> DriveCacheMeta:
     """
     Apply LLM-normalized text when it still matches the cache generation from PUT.
@@ -145,6 +163,8 @@ def finish_cache_normalization(
         size=meta.size,
         normalization_applied=normalization_applied,
         normalization_pending=False,
+        normalization_error=normalization_error,
+        normalization_method=normalization_method,
     )
     content_new = root / _CONTENT_NEW
     meta_new = root / _META_NEW
