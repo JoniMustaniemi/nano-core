@@ -3,6 +3,23 @@ from helpers.agent_fixtures import WipeConfirmationClient, agent_respond, patch_
 from app.config import get_settings
 
 
+class _StrictNoLlmClient:
+    def complete(self, messages, *, max_tokens=None, temperature=None):
+        raise AssertionError("reboot fast path must not call the LLM")
+
+
+def test_reboot_confirmation_skips_llm_enrichment(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv("REBOOT_ENABLED", "true")
+    get_settings.cache_clear()
+    patch_agent(monkeypatch, client=_StrictNoLlmClient(), tmp_path=tmp_path)
+
+    content = agent_respond("Reboot the Raspberry Pi.")
+
+    assert "yes" in content.lower()
+    assert "no" in content.lower()
+    get_settings.cache_clear()
+
+
 def test_agent_requires_confirmation_before_reboot(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("REBOOT_ENABLED", "true")
     get_settings.cache_clear()

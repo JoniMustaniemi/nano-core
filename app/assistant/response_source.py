@@ -100,6 +100,7 @@ def follow_up_source(
     facts: str,
     conversation_id: str = "default",
     light_follow_up_actions: tuple[LightFollowUpAction, ...] | None = None,
+    skip_enrichment: bool = False,
 ) -> ResponseSource:
     """
     Build a follow-up response source.
@@ -118,6 +119,7 @@ def follow_up_source(
         facts=facts,
         conversation_id=conversation_id,
         light_follow_up_actions=light_follow_up_actions,
+        skip_enrichment=skip_enrichment,
     )
 
 
@@ -146,6 +148,7 @@ def confirmation_source(
         facts=facts,
         conversation_id=conversation_id,
         confirmation_action=confirmation_action,
+        skip_enrichment=confirmation_action is not None,
     )
 
 

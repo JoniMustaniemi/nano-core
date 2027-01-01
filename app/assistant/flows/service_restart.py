@@ -50,6 +50,7 @@ class ServiceRestartInteractionHandler:
                     "Set SERVICE_RESTART_ENABLED=true to allow it."
                 ),
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         activity.working(
@@ -99,6 +100,7 @@ class ServiceRestartInteractionHandler:
                 user_message=user_message,
                 facts="Service restart cancelled.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         if not is_confirmation_message(message):
@@ -106,6 +108,7 @@ class ServiceRestartInteractionHandler:
                 user_message=user_message,
                 facts="Reply yes to restart my service, or no to cancel.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         pending_interactions.clear(conversation_id)
@@ -125,6 +128,7 @@ class ServiceRestartInteractionHandler:
                 user_message=user_message,
                 facts="Service restart is disabled on this server.",
                 conversation_id=conversation_id,
+                skip_enrichment=True,
             )
 
         return answer_source(
@@ -132,4 +136,5 @@ class ServiceRestartInteractionHandler:
             facts="Restarting my service now.",
             conversation_id=conversation_id,
             persist=False,
+            skip_enrichment=True,
         )
