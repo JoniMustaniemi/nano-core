@@ -25,6 +25,9 @@ class DriveAskJobSnapshot:
     job_id: int = 0
     generation: int = 0
     started_at: str | None = None
+    phase: str | None = None
+    step: int | None = None
+    total: int | None = None
 
 
 @dataclass(slots=True)
@@ -35,6 +38,9 @@ class _AskJobRecord:
     content: str | None = None
     detail: str | None = None
     started_at: str = ""
+    phase: str | None = "starting"
+    step: int | None = None
+    total: int | None = None
 
 
 def _cache_root() -> Path:
@@ -53,6 +59,7 @@ def _load_record() -> _AskJobRecord | None:
     status = data.get("status")
     if status not in ("pending", "ready", "error"):
         return None
+    phase = data.get("phase")
     return _AskJobRecord(
         generation=int(data.get("generation", 0)),
         status=status,
@@ -60,6 +67,9 @@ def _load_record() -> _AskJobRecord | None:
         content=str(data["content"]) if data.get("content") is not None else None,
         detail=str(data["detail"]) if data.get("detail") is not None else None,
         started_at=str(data.get("started_at", "")),
+        phase=str(phase) if phase is not None else None,
+        step=int(data["step"]) if data.get("step") is not None else None,
+        total=int(data["total"]) if data.get("total") is not None else None,
     )
 
 
@@ -94,6 +104,9 @@ def read_drive_ask_job(*, job_id: int | None = None) -> DriveAskJobSnapshot:
             job_id=record.generation,
             generation=record.generation,
             started_at=record.started_at or None,
+            phase=record.phase,
+            step=record.step,
+            total=record.total,
         )
 
 
@@ -112,9 +125,29 @@ def start_drive_ask_job(question: str) -> int:
             status="pending",
             question=text,
             started_at=datetime.now(UTC).isoformat(),
+            phase="starting",
         )
         _save_record(record)
         return generation
+
+
+def update_drive_ask_job_progress(
+    *,
+    generation: int,
+    phase: str,
+    step: int | None = None,
+    total: int | None = None,
+) -> None:
+    with _lock:
+        record = _load_record()
+        if record is None or record.generation != generation:
+            return
+        if record.status != "pending":
+            return
+        record.phase = phase
+        record.step = step
+        record.total = total
+        _save_record(record)
 
 
 def finish_drive_ask_job(
@@ -133,4 +166,7 @@ def finish_drive_ask_job(
         record.status = status
         record.content = content
         record.detail = detail
+        record.phase = None
+        record.step = None
+        record.total = None
         _save_record(record)

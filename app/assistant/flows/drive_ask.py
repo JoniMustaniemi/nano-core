@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from app.assistant.flows.drive_ask_quality import summary_answer_needs_retry
 from app.assistant.prompts import (
     DRIVE_ASK_CHUNK_PROMPT,
@@ -33,6 +35,18 @@ _SUMMARY_TRUNCATION_NOTE = (
     "Note: the answer must state that only partial file content was available."
 )
 _REDUCE_BATCH_SIZE = 4
+
+DriveAskProgress = Callable[[str, int | None, int | None], None]
+
+
+def _emit_ask_progress(
+    on_progress: DriveAskProgress | None,
+    phase: str,
+    step: int | None = None,
+    total: int | None = None,
+) -> None:
+    if on_progress is not None:
+        on_progress(phase, step, total)
 
 
 class DriveAskLlmError(RuntimeError):
@@ -146,6 +160,7 @@ def _try_narrow_excerpt_answer(
     question: str,
     kind: DriveQuestionKind,
     limits: DriveAskCharLimits,
+    on_progress: DriveAskProgress | None = None,
 ) -> str | None:
     excerpt = narrow_relevant_excerpt(
         content,
@@ -162,6 +177,7 @@ def _try_narrow_excerpt_answer(
             truncated=partial,
             question=question,
             kind=kind,
+            on_progress=on_progress,
         )
     except DriveAskLlmError:
         return None
@@ -176,6 +192,7 @@ def answer_from_file_text(
     content: str,
     truncated: bool,
     question: str,
+    on_progress: DriveAskProgress | None = None,
 ) -> str:
     kind = classify_drive_question(question)
     max_tokens, _temperature = _completion_options(kind)
@@ -195,6 +212,7 @@ def answer_from_file_text(
             question=question,
             kind=kind,
             limits=limits,
+            on_progress=on_progress,
         )
         if excerpt_answer is not None:
             return excerpt_answer
@@ -206,6 +224,7 @@ def answer_from_file_text(
                 truncated=truncated,
                 question=question,
                 kind=kind,
+                on_progress=on_progress,
             )
         except DriveAskLlmError:
             return _answer_chunked(
@@ -215,6 +234,7 @@ def answer_from_file_text(
                 question=question,
                 kind=kind,
                 limits=limits,
+                on_progress=on_progress,
             )
     return _answer_chunked(
         name=name,
@@ -223,6 +243,7 @@ def answer_from_file_text(
         question=question,
         kind=kind,
         limits=limits,
+        on_progress=on_progress,
     )
 
 
@@ -233,7 +254,9 @@ def _answer_single_shot(
     truncated: bool,
     question: str,
     kind: DriveQuestionKind,
+    on_progress: DriveAskProgress | None = None,
 ) -> str:
+    _emit_ask_progress(on_progress, "answer_single")
     file_body = format_file_content(name, content, truncated=truncated)
     suffix = _user_message_suffix(truncated=truncated, kind=kind)
     user_message = f"{file_body}\n\nQuestion: {question}{suffix}"
@@ -266,6 +289,7 @@ def _answer_chunked(
     question: str,
     kind: DriveQuestionKind,
     limits: DriveAskCharLimits,
+    on_progress: DriveAskProgress | None = None,
 ) -> str:
     settings = get_settings()
     chunks, chunks_dropped = iter_text_chunks(
@@ -280,7 +304,9 @@ def _answer_chunked(
     chunk_prompt = _chunk_system_prompt(kind)
     max_tokens, temperature = _completion_options(kind)
 
+    total_chunks = len(chunks)
     for index, chunk in enumerate(chunks, start=1):
+        _emit_ask_progress(on_progress, "answer_chunks", index, total_chunks)
         user_message = (
             f"File: {name} (part {index} of {len(chunks)})\n\n{chunk}\n\nQuestion: {question}"
         )
@@ -315,6 +341,7 @@ def _answer_chunked(
         limits=limits,
         max_tokens=max_tokens,
         temperature=temperature,
+        on_progress=on_progress,
     )
     return _post_process_answer(
         client,
@@ -339,7 +366,9 @@ def _reduce_ask_notes(
     limits: DriveAskCharLimits,
     max_tokens: int | None,
     temperature: float | None,
+    on_progress: DriveAskProgress | None = None,
 ) -> tuple[str, list[dict[str, str]]]:
+    _emit_ask_progress(on_progress, "answer_reduce")
     collected = _format_collected_notes(notes)
     partial_note = ""
     if partial:
@@ -430,7 +459,12 @@ class DriveAskFlow:
         finally:
             activity.release_to_idle(source="assistant.drive_ask")
 
-    def answer_cached(self, question: str) -> str:
+    def answer_cached(
+        self,
+        question: str,
+        *,
+        on_progress: DriveAskProgress | None = None,
+    ) -> str:
         activity.working(
             title=THINKING_TITLE,
             detail=THINKING_DETAIL,
@@ -443,6 +477,7 @@ class DriveAskFlow:
                 content=content,
                 truncated=truncated,
                 question=question,
+                on_progress=on_progress,
             )
         finally:
             activity.release_to_idle(source="assistant.drive_ask")

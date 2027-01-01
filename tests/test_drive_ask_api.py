@@ -290,7 +290,9 @@ def test_post_drive_ask_background_pending(
     assert payload.get("job_id")
 
     status = client.get("/api/drive/ask", params={"job_id": payload["job_id"]})
-    assert status.json()["status"] == "pending"
+    body = status.json()
+    assert body["status"] == "pending"
+    assert body.get("phase") == "starting"
 
 
 def test_post_drive_ask_background_completes(

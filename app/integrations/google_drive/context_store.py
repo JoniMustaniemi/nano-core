@@ -31,6 +31,9 @@ class DriveCacheMeta:
     normalization_pending: bool = False
     normalization_error: str | None = None
     normalization_method: str | None = None
+    normalization_phase: str | None = None
+    normalization_step: int | None = None
+    normalization_total: int | None = None
 
 
 class DriveCacheStaleError(RuntimeError):
@@ -86,6 +89,7 @@ def replace_cache(
         size=size,
         normalization_applied=normalization_applied,
         normalization_pending=normalization_pending,
+        normalization_phase="queued" if normalization_pending else None,
     )
 
     content_new = root / _CONTENT_NEW
@@ -134,7 +138,58 @@ def load_cache_meta() -> DriveCacheMeta:
             if data.get("normalization_method") is not None
             else None
         ),
+        normalization_phase=(
+            str(data["normalization_phase"])
+            if data.get("normalization_phase") is not None
+            else None
+        ),
+        normalization_step=(
+            int(data["normalization_step"]) if data.get("normalization_step") is not None else None
+        ),
+        normalization_total=(
+            int(data["normalization_total"])
+            if data.get("normalization_total") is not None
+            else None
+        ),
     )
+
+
+def update_cache_normalization_progress(
+    *,
+    file_id: str,
+    cached_at: str,
+    phase: str,
+    step: int | None = None,
+    total: int | None = None,
+) -> DriveCacheMeta:
+    meta = load_cache_meta()
+    if meta.file_id != file_id or meta.cached_at != cached_at:
+        raise DriveCacheStaleError("Drive cache was replaced before normalization finished.")
+    if not meta.normalization_pending:
+        return meta
+
+    updated = DriveCacheMeta(
+        file_id=meta.file_id,
+        name=meta.name,
+        mime_type=meta.mime_type,
+        cached_at=meta.cached_at,
+        truncated=meta.truncated,
+        size=meta.size,
+        normalization_applied=meta.normalization_applied,
+        normalization_pending=True,
+        normalization_error=meta.normalization_error,
+        normalization_method=meta.normalization_method,
+        normalization_phase=phase,
+        normalization_step=step,
+        normalization_total=total,
+    )
+    root = _cache_root()
+    meta_path = root / _META_FILE
+    meta_new = root / _META_NEW
+    meta_new.write_text(json.dumps(asdict(updated), indent=2), encoding="utf-8")
+    meta_path.unlink(missing_ok=True)
+    meta_new.replace(meta_path)
+    return updated
 
 
 def finish_cache_normalization(
@@ -165,6 +220,9 @@ def finish_cache_normalization(
         normalization_pending=False,
         normalization_error=normalization_error,
         normalization_method=normalization_method,
+        normalization_phase=None,
+        normalization_step=None,
+        normalization_total=None,
     )
     content_new = root / _CONTENT_NEW
     meta_new = root / _META_NEW

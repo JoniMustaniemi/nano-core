@@ -12,6 +12,7 @@ from app.integrations.google_drive.context_store import (
     load_cache_meta,
     load_cache_text,
     replace_cache,
+    update_cache_normalization_progress,
 )
 
 
@@ -67,6 +68,53 @@ def test_replace_clears_previous_cache(isolated_drive_cache) -> None:
 def test_load_cache_missing_raises(isolated_drive_cache) -> None:
     with pytest.raises(DriveCacheMissingError):
         load_cache_meta()
+
+
+def test_update_cache_normalization_progress_while_pending(isolated_drive_cache) -> None:
+    meta = replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="raw",
+        truncated=False,
+        normalization_pending=True,
+    )
+    updated = update_cache_normalization_progress(
+        file_id=meta.file_id,
+        cached_at=meta.cached_at,
+        phase="model_chunks",
+        step=2,
+        total=5,
+    )
+    assert updated.normalization_phase == "model_chunks"
+    assert updated.normalization_step == 2
+    assert updated.normalization_total == 5
+    loaded = load_cache_meta()
+    assert loaded.normalization_step == 2
+
+
+def test_update_cache_normalization_progress_stale(isolated_drive_cache) -> None:
+    meta = replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="raw",
+        truncated=False,
+        normalization_pending=True,
+    )
+    replace_cache(
+        file_id="other123456789",
+        name="Other",
+        mime_type="text/plain",
+        content="x",
+        truncated=False,
+    )
+    with pytest.raises(DriveCacheStaleError):
+        update_cache_normalization_progress(
+            file_id=meta.file_id,
+            cached_at=meta.cached_at,
+            phase="preparse",
+        )
 
 
 def test_finish_cache_normalization_updates_content(isolated_drive_cache) -> None:

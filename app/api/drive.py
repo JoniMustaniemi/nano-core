@@ -88,6 +88,9 @@ class DriveCacheResponse(BaseModel):
     normalization_pending: bool = False
     normalization_error: str | None = None
     normalization_method: str | None = None
+    normalization_phase: str | None = None
+    normalization_step: int | None = None
+    normalization_total: int | None = None
     text_export: DriveTextExportInfo | None = None
 
 
@@ -106,6 +109,9 @@ class DriveAskStatusResponse(BaseModel):
     content: str | None = None
     detail: str | None = None
     job_id: int | None = None
+    phase: str | None = None
+    step: int | None = None
+    total: int | None = None
     speak: bool = False
 
 
@@ -117,6 +123,9 @@ def _ask_status_response(snapshot: DriveAskJobSnapshot) -> DriveAskStatusRespons
         content=snapshot.content,
         detail=snapshot.detail,
         job_id=job_id if job_id else None,
+        phase=snapshot.phase,
+        step=snapshot.step,
+        total=snapshot.total,
         speak=False,
     )
 
@@ -137,6 +146,9 @@ def _cache_response(
         normalization_pending=meta.normalization_pending,
         normalization_error=meta.normalization_error,
         normalization_method=meta.normalization_method,
+        normalization_phase=meta.normalization_phase,
+        normalization_step=meta.normalization_step,
+        normalization_total=meta.normalization_total,
         text_export=text_export,
     )
 

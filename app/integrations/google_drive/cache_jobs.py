@@ -8,6 +8,7 @@ from app.integrations.google_drive.cache_normalize import normalize_drive_cache_
 from app.integrations.google_drive.context_store import (
     DriveCacheStaleError,
     finish_cache_normalization,
+    update_cache_normalization_progress,
 )
 from app.integrations.google_drive.structure_preparse import structure_preparse
 from app.runtime.background import run_background
@@ -50,13 +51,30 @@ def _run_normalize(
     name: str,
     raw_content: str,
 ) -> None:
+    def _progress(phase: str, step: int | None = None, total: int | None = None) -> None:
+        try:
+            update_cache_normalization_progress(
+                file_id=file_id,
+                cached_at=cached_at,
+                phase=phase,
+                step=step,
+                total=total,
+            )
+        except DriveCacheStaleError:
+            return
+
     cache_content = raw_content
     normalization_applied = False
     normalization_error: str | None = None
     normalization_method: str | None = None
 
     try:
-        result = normalize_drive_cache_text(name=name, raw=raw_content)
+        _progress("queued")
+        result = normalize_drive_cache_text(
+            name=name,
+            raw=raw_content,
+            on_progress=_progress,
+        )
         cache_content = result.text
         normalization_applied = result.applied
         normalization_method = result.method
@@ -81,6 +99,7 @@ def _run_normalize(
             normalization_method = "failed"
 
     try:
+        _progress("saving")
         finish_cache_normalization(
             file_id=file_id,
             cached_at=cached_at,

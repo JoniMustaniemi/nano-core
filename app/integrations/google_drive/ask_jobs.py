@@ -10,6 +10,7 @@ from app.integrations.google_drive.ask_job_store import (
     read_drive_ask_job,
     reset_drive_ask_job,
     start_drive_ask_job,
+    update_drive_ask_job_progress,
 )
 from app.integrations.google_drive.context_store import DriveCacheMissingError
 from app.integrations.google_drive.user_copy import drive_http_detail
@@ -26,13 +27,21 @@ __all__ = [
 def schedule_drive_cached_ask(
     question: str,
     *,
-    answer_cached: Callable[[str], str],
+    answer_cached: Callable[..., str],
 ) -> int:
     generation = start_drive_ask_job(question)
 
     def _run() -> None:
+        def _progress(phase: str, step: int | None = None, total: int | None = None) -> None:
+            update_drive_ask_job_progress(
+                generation=generation,
+                phase=phase,
+                step=step,
+                total=total,
+            )
+
         try:
-            content = answer_cached(question.strip())
+            content = answer_cached(question.strip(), on_progress=_progress)
             finish_drive_ask_job(generation=generation, status="ready", content=content)
         except DriveCacheMissingError as exc:
             finish_drive_ask_job(

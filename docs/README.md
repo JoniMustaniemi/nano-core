@@ -182,13 +182,13 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
 | `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
-| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size?, normalization_applied, normalization_pending, normalization_method?, normalization_error? }` or **404** if empty |
+| `GET /api/drive/cache` | JSON cache meta incl. `normalization_pending`, `normalization_phase?`, `normalization_step?`, `normalization_total?`, `normalization_applied`, `normalization_method?`, `normalization_error?` or **404** if empty |
 | `GET /api/drive/cache/content` | `text/plain` cached body for Q&A (after LLM tidy when applied); headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
 | `GET /api/drive/cache/raw-content` | `text/plain` extracted text before LLM tidy (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache). Returns quickly with raw extract in cache; LLM tidy runs in the background when enabled (`normalization_pending: true` until finished). |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
 | `POST /api/drive/ask` | JSON `{ question }` uses cache (async when `GOOGLE_DRIVE_ASK_BACKGROUND`, default `true`: **202** pending + `job_id`, poll `GET /api/drive/ask?job_id=`); `{ file_url?, question }` for live read (**200** sync). Ask state is persisted under `data/drive_context/ask_job.json`. |
-| `GET /api/drive/ask` | `{ status: idle \| pending \| ready \| error, job_id?, question?, content?, detail? }` (optional `?job_id=` from **202** body; state in `ask_job.json`) |
+| `GET /api/drive/ask` | `{ status, job_id?, phase?, step?, total?, question?, content?, detail? }` while pending reports `starting`, `answer_chunks`, etc. (optional `?job_id=`; state in `ask_job.json`) |
 
 `file_id` / URLs use the same rules as `parse_drive_file_id` on the server. Clients can use **library → PUT cache → POST ask** without sending URLs on every question.
 
