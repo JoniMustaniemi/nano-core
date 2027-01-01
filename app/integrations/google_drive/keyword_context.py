@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
-from app.integrations.google_drive.relevant_excerpt import _scoring_tokens
+from app.integrations.google_drive.relevant_excerpt import (
+    document_anchored_topics,
+    document_search_tokens,
+)
 
 _CONTEXT_BEFORE_CHARS = 720
 _CONTEXT_AFTER_CHARS = 1080
@@ -74,11 +78,39 @@ def _trim_window_slice(
     return text[start : start + max_chars].rstrip()
 
 
-def _score_window(lowered_slice: str, tokens: list[str]) -> int:
+def _heading_line_bonus(lowered_line: str, tokens: list[str]) -> int:
+    line = lowered_line.strip()
+    if not line or len(line) > 96:
+        return 0
+    letters = [character for character in line if character.isalpha()]
+    if len(letters) < 3:
+        return 0
+    is_heading = line.isupper() or (
+        len(line.split()) <= 10 and line.endswith(":") and line[0].isalpha()
+    )
+    if not is_heading:
+        return 0
+    bonus = 0
+    for token in tokens:
+        if token.lower() in line:
+            bonus += 12 if line.isupper() else 6
+    return bonus
+
+
+def _score_window(
+    lowered_slice: str,
+    tokens: list[str],
+    *,
+    anchor_terms: frozenset[str],
+) -> int:
     score = 0
     for token in tokens:
         weight = 3 if len(token) >= 6 else 2 if len(token) >= 4 else 1
+        if token.lower() in anchor_terms:
+            weight *= 4
         score += lowered_slice.count(token.lower()) * weight
+    for line in lowered_slice.splitlines():
+        score += _heading_line_bonus(line, tokens)
     return score
 
 
@@ -87,6 +119,7 @@ def keyword_context_excerpt(
     question: str,
     *,
     max_chars: int,
+    extra_terms: Sequence[str] = (),
 ) -> str:
     """
     Keyword search over cached file text: find question terms and return merged
@@ -97,7 +130,7 @@ def keyword_context_excerpt(
     if not text:
         return ""
 
-    tokens = _scoring_tokens(question)
+    tokens = document_search_tokens(question, extra_terms=extra_terms)
     if not tokens:
         return ""
 
@@ -109,10 +142,17 @@ def keyword_context_excerpt(
         return text
 
     lowered = text.lower()
+    anchor_terms = frozenset(
+        token.lower() for token in document_anchored_topics(question, text, extra_terms=extra_terms)
+    )
     windows = _merge_context_windows(len(text), spans)
     scored: list[tuple[int, int, int]] = []
     for start, end in windows:
-        window_score = _score_window(lowered[start:end], tokens)
+        window_score = _score_window(
+            lowered[start:end],
+            tokens,
+            anchor_terms=anchor_terms,
+        )
         if window_score >= _MIN_SNIPPET_SCORE:
             scored.append((window_score, start, end))
     if not scored:
@@ -153,11 +193,16 @@ def keyword_context_excerpt(
     return joined
 
 
-def has_keyword_context_hits(content: str, question: str) -> bool:
+def has_keyword_context_hits(
+    content: str,
+    question: str,
+    *,
+    extra_terms: Sequence[str] = (),
+) -> bool:
     text = content.strip()
     if not text:
         return False
-    tokens = _scoring_tokens(question)
+    tokens = document_search_tokens(question, extra_terms=extra_terms)
     if not tokens:
         return False
     return bool(_collect_match_spans(text, tokens))

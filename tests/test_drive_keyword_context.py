@@ -24,3 +24,18 @@ def test_keyword_context_empty_when_no_terms_match() -> None:
     body = "Only unrelated filler about menus.\n" * 40
     assert not has_keyword_context_hits(body, "explain how sneaking works")
     assert keyword_context_excerpt(body, "explain how sneaking works", max_chars=2000) == ""
+
+
+def test_keyword_context_finds_topic_without_template_phrase() -> None:
+    early = "Followers and crimes.\n" * 100
+    smithing = (
+        "SMITHING\n"
+        "The forge and grindstone raise your Smithing skill.\n"
+        "Tempering improves gear you craft.\n"
+    )
+    body = early + smithing + early
+    question = "hey nano smithing how does that work anyway"
+    assert has_keyword_context_hits(body, question)
+    excerpt = keyword_context_excerpt(body, question, max_chars=2500)
+    assert "SMITHING" in excerpt or "Smithing" in excerpt
+    assert len(excerpt) <= 2500

@@ -15,6 +15,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "drive_mess_master.txt"
 
 @pytest.fixture(autouse=True)
 def clear_settings_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_QUESTION_FOCUS", "false")
     monkeypatch.setenv("GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS", "50000")
     get_settings.cache_clear()
     monkeypatch.setattr(
