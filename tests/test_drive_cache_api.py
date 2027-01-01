@@ -29,6 +29,7 @@ def test_put_and_get_cache(
     isolated_drive_cache,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
     monkeypatch.setattr(
         "app.api.drive.get_file_metadata",
         lambda _file_id: {
@@ -59,6 +60,7 @@ def test_second_put_replaces_cache(
     isolated_drive_cache,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
     monkeypatch.setattr(
         "app.api.drive.get_file_metadata",
         lambda _file_id: {"id": _file_id, "name": _file_id, "mimeType": "text/plain", "size": 1},
@@ -160,3 +162,99 @@ def test_get_library(
     assert len(payload["files"]) == 1
     assert payload["files"][0]["id"] == "abc1234567890"
     assert payload["next_page_token"] == "token-2"
+
+
+def test_get_cache_content(
+    client: TestClient,
+    isolated_drive_cache,
+) -> None:
+    replace_cache(
+        file_id="abc1234567890",
+        name="Notes",
+        mime_type="text/plain",
+        content="hello cache body",
+        truncated=True,
+    )
+    response = client.get("/api/drive/cache/content")
+    assert response.status_code == 200
+    assert response.text == "hello cache body"
+    assert response.headers["x-file-name"] == "Notes"
+    assert response.headers["x-char-count"] == "16"
+    assert response.headers["x-content-truncated"] == "true"
+
+
+def test_get_cache_content_without_file_returns_404(
+    client: TestClient,
+    isolated_drive_cache,
+) -> None:
+    response = client.get("/api/drive/cache/content")
+    assert response.status_code == 404
+
+
+def test_put_cache_pdf(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "pdf12345678901",
+            "name": "Manual.pdf",
+            "mimeType": "application/pdf",
+            "size": 5000,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_pdf_text_from_drive",
+        lambda _file_id: ("Manual.pdf", "Chapter one", False),
+    )
+    monkeypatch.setattr(
+        "app.api.drive.write_pdf_sidecar_to_library",
+        lambda *_args, **_kwargs: ("txt-id", "Manual.txt", True),
+    )
+
+    response = client.put("/api/drive/cache", json={"file_id": "pdf12345678901"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["name"] == "Manual.pdf"
+    assert payload["mime_type"] == "application/pdf"
+    assert payload["text_export"]["text_file_name"] == "Manual.txt"
+
+    content = client.get("/api/drive/cache/content")
+    assert content.status_code == 200
+    assert content.text == "Chapter one"
+
+
+def test_put_cache_pdf_succeeds_when_sidecar_write_fails(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.integrations.google_drive.text_files import GoogleDriveWriteError
+
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "pdf12345678901",
+            "name": "Manual.pdf",
+            "mimeType": "application/pdf",
+            "size": 5000,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_pdf_text_from_drive",
+        lambda _file_id: ("Manual.pdf", "Chapter one", False),
+    )
+
+    def fail_sidecar(*_args: object, **_kwargs: object) -> tuple[str, str, bool]:
+        raise GoogleDriveWriteError("denied")
+
+    monkeypatch.setattr("app.api.drive.write_pdf_sidecar_to_library", fail_sidecar)
+
+    response = client.put("/api/drive/cache", json={"file_id": "pdf12345678901"})
+    assert response.status_code == 200
+    assert response.json()["text_export"] is None
+    assert client.get("/api/drive/cache/content").text == "Chapter one"

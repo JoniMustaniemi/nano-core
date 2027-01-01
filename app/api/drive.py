@@ -15,11 +15,13 @@ from app.integrations.google_drive import (
     parse_drive_file_id,
     read_file_content,
 )
+from app.integrations.google_drive.client import MIME_PDF
 from app.integrations.google_drive.context_store import (
     DriveCacheMeta,
     DriveCacheMissingError,
     clear_cache,
     load_cache_meta,
+    load_cache_text,
     replace_cache,
 )
 from app.integrations.google_drive.listing import (
@@ -28,7 +30,13 @@ from app.integrations.google_drive.listing import (
     assert_file_in_library_folder,
     list_selectable_files,
 )
-from app.integrations.google_drive.pdf_export import PdfTextExportResult, export_pdf_to_library_text
+from app.integrations.google_drive.mime_resolve import effective_mime_type
+from app.integrations.google_drive.pdf_export import (
+    PdfTextExportResult,
+    export_pdf_to_library_text,
+    read_pdf_text_from_drive,
+    write_pdf_sidecar_to_library,
+)
 from app.integrations.google_drive.text_files import GoogleDriveWriteError
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.schemas import ChatResponse
@@ -178,6 +186,23 @@ def get_drive_cache() -> DriveCacheResponse:
     return _cache_response(meta)
 
 
+@router.get("/cache/content")
+def get_drive_cache_content() -> Response:
+    try:
+        meta = load_cache_meta()
+        name, content, truncated = load_cache_text()
+    except DriveCacheMissingError as exc:
+        raise drive_error_to_http(exc) from exc
+
+    headers: dict[str, str] = {
+        "X-File-Name": name,
+        "X-Char-Count": str(len(content)),
+    }
+    if truncated or meta.truncated:
+        headers["X-Content-Truncated"] = "true"
+    return Response(content=content, media_type="text/plain; charset=utf-8", headers=headers)
+
+
 @router.put("/cache", response_model=DriveCacheResponse)
 def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     try:
@@ -190,11 +215,10 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         assert_file_in_library_folder(file_id)
         metadata = get_file_metadata(file_id)
         mime_type = str(metadata.get("mimeType") or "")
-        if mime_type == "application/pdf":
-            pdf_export = export_pdf_to_library_text(file_id, write_sidecar=True)
-            name = pdf_export.pdf_name
-            content = pdf_export.text
-            truncated = pdf_export.truncated
+        file_name = str(metadata.get("name") or file_id)
+        resolved_mime = effective_mime_type(mime_type, file_name)
+        if resolved_mime == MIME_PDF:
+            name, content, truncated = read_pdf_text_from_drive(file_id)
         else:
             name, content, truncated = read_file_content(file_id)
     except (
@@ -202,7 +226,6 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         GoogleDriveNotFoundError,
         GoogleDriveAccessError,
         GoogleDriveBinaryNotSupportedError,
-        GoogleDriveWriteError,
         GoogleDriveFileNotInLibraryFolderError,
         GoogleDriveLibraryFolderNotFoundError,
         HttpError,
@@ -219,6 +242,26 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         truncated=truncated,
         size=size,
     )
+
+    if resolved_mime == MIME_PDF:
+        try:
+            text_file_id, text_file_name, created = write_pdf_sidecar_to_library(
+                file_id,
+                name,
+                content,
+            )
+            pdf_export = PdfTextExportResult(
+                pdf_file_id=file_id,
+                pdf_name=name,
+                text=content,
+                truncated=truncated,
+                text_file_id=text_file_id,
+                text_file_name=text_file_name,
+                text_file_created=created,
+            )
+        except GoogleDriveWriteError:
+            pdf_export = None
+
     return _cache_response(meta, text_export=pdf_export)
 
 

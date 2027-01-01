@@ -50,6 +50,10 @@ def _max_export_bytes() -> int:
     return get_settings().google_drive_max_export_bytes
 
 
+def _max_pdf_download_bytes() -> int:
+    return get_settings().google_drive_max_pdf_download_bytes
+
+
 def _truncate_bytes(data: bytes, limit: int) -> tuple[bytes, bool]:
     if len(data) <= limit:
         return data, False
