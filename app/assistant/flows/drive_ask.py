@@ -9,7 +9,7 @@ from app.assistant.flows.drive_ask_align import (
 )
 from app.assistant.flows.drive_ask_quality import (
     answer_uses_outside_knowledge,
-    strip_drive_answer_prompt_leak,
+    clean_drive_answer_surface,
     summary_answer_needs_retry,
 )
 from app.assistant.prompts import (
@@ -31,6 +31,7 @@ from app.integrations.google_drive.keyword_context import has_keyword_context_hi
 from app.integrations.google_drive.llm_budget import DriveAskCharLimits, drive_ask_char_limits
 from app.integrations.google_drive.question_context import (
     compose_retrieval_question,
+    effective_conversation_context,
     normalize_conversation_context,
 )
 from app.integrations.google_drive.question_focus import infer_drive_question_focus
@@ -237,10 +238,8 @@ def _post_process_answer(
     source_material: str = "",
     file_content: str = "",
     retrieval_terms: tuple[str, ...] = (),
-    retrieval_question: str = "",
 ) -> str:
-    lookup_question = (retrieval_question or question).strip()
-    result = strip_drive_answer_prompt_leak(answer)
+    result = clean_drive_answer_surface(answer)
     if summary_answer_needs_retry(question, result) and messages_for_retry is not None:
         expanded = list(messages_for_retry)
         expanded.append(
@@ -261,30 +260,35 @@ def _post_process_answer(
         )
 
     corpus = (file_content or source_material).strip()
-    if (
+    q_stripped = question.strip()
+    needs_topic_refresh = bool(
         corpus
+        and q_stripped
         and not _is_drive_no_answer_text(result)
         and not _is_none_note(result)
         and not answer_reflects_document_topics(
-            lookup_question,
+            q_stripped,
             result,
             corpus,
             extra_terms=retrieval_terms,
         )
-    ):
+    )
+    if needs_topic_refresh:
         focus = keyword_search_excerpt(
             corpus,
-            lookup_question,
+            q_stripped,
             max_chars=12_000,
             extra_terms=retrieval_terms,
         ).strip()
         material = focus or source_material.strip()
         if material:
-            refreshed = answer_from_source_material(
-                client,
-                question=question,
-                file_name=file_name,
-                source_material=material,
+            refreshed = clean_drive_answer_surface(
+                answer_from_source_material(
+                    client,
+                    question=question,
+                    file_name=file_name,
+                    source_material=material,
+                )
             )
             if refreshed and not drive_answer_is_unusable(refreshed):
                 result = refreshed
@@ -385,12 +389,11 @@ def _try_keyword_context_answer(
             source_material=excerpt,
             file_content=content,
             retrieval_terms=retrieval_terms,
-            retrieval_question=lookup_question,
         )
         if _is_drive_no_answer_text(answer):
             return None
         if answer_reflects_document_topics(
-            lookup_question,
+            question,
             answer,
             content,
             extra_terms=retrieval_terms,
@@ -414,7 +417,7 @@ def _try_keyword_context_answer(
     if _is_drive_no_answer_text(answer):
         return None
     if not answer_reflects_document_topics(
-        lookup_question,
+        question,
         answer,
         content,
         extra_terms=retrieval_terms,
@@ -431,7 +434,7 @@ def answer_from_file_text(
     question: str,
     conversation_context: str = "",
 ) -> str:
-    context = normalize_conversation_context(conversation_context)
+    context = effective_conversation_context(question, conversation_context)
     retrieval_question = compose_retrieval_question(question, context)
     kind = classify_drive_question(retrieval_question)
     max_tokens, _temperature = _completion_options(kind)
@@ -561,7 +564,6 @@ def _answer_single_shot(
         source_material=content,
         file_content=file_content or content,
         retrieval_terms=retrieval_terms,
-        retrieval_question=retrieval_question or question,
     )
 
 
@@ -674,7 +676,6 @@ def _answer_chunked(
         source_material=alignment_source,
         file_content=content,
         retrieval_terms=retrieval_terms,
-        retrieval_question=lookup_question,
     )
 
 

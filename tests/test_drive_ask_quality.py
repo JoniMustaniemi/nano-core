@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from app.assistant.flows.drive_ask_quality import (
     answer_uses_outside_knowledge,
+    clean_drive_answer_surface,
     strip_drive_answer_prompt_leak,
     summary_answer_needs_retry,
 )
@@ -25,6 +26,15 @@ def test_strip_drive_answer_prompt_leak_removes_echoed_scaffolding() -> None:
     )
     intact = "Only the answer, no labels."
     assert strip_drive_answer_prompt_leak(intact) == intact
+
+
+def test_clean_drive_answer_surface_strips_roleplay_continuation() -> None:
+    leaked = (
+        "Horse info from before.\n\n"
+        "User: okay, can i get my horse?\n"
+        "Assistant: Yes, visit the stable."
+    )
+    assert clean_drive_answer_surface(leaked) == "Horse info from before."
 
 
 def test_answer_uses_outside_knowledge_detects_general_reply() -> None:

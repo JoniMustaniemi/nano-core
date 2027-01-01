@@ -68,3 +68,21 @@ def strip_drive_answer_prompt_leak(answer: str) -> str:
     if match:
         text = text[: match.start()].rstrip()
     return text
+
+
+_CONVERSATION_ROLE_LEAK = re.compile(r"\n\s*User:\s*", re.IGNORECASE)
+
+
+def strip_drive_answer_conversation_leak(answer: str) -> str:
+    """Drop fabricated User:/Assistant: continuation appended to an answer."""
+    text = answer.strip()
+    if not text:
+        return text
+    match = _CONVERSATION_ROLE_LEAK.search(text)
+    if match:
+        text = text[: match.start()].rstrip()
+    return text
+
+
+def clean_drive_answer_surface(answer: str) -> str:
+    return strip_drive_answer_conversation_leak(strip_drive_answer_prompt_leak(answer))
