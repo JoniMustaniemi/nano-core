@@ -36,3 +36,8 @@ def test_extract_pdf_text_rejects_empty_extraction(monkeypatch: pytest.MonkeyPat
 
     with pytest.raises(PdfTextExtractionError, match="no extractable text"):
         extract_pdf_text(b"%PDF-empty")
+
+
+def test_extract_pdf_text_rejects_non_pdf_bytes() -> None:
+    with pytest.raises(PdfTextExtractionError, match="valid PDF"):
+        extract_pdf_text(b"<html>not a pdf</html>")

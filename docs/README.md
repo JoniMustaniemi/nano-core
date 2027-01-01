@@ -183,6 +183,7 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
 | `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
 | `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
+| `GET /api/drive/cache/content` | `text/plain` cached body for Q&A; headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
 | `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
 | `POST /api/drive/ask` | JSON `{ question }` uses cache, or `{ file_url?, question }` for live read |
@@ -209,11 +210,13 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
 - **Answers** from `POST /api/drive/ask` follow the **language of the user's question** (LLM prompt policy).
 - **Localization:** API `detail` strings and non-LLM fallbacks follow `GOOGLE_DRIVE_LOCALE` (`fi` default, `en` for English). Legacy chat Drive short-circuit uses the same copy for error paths. No request `locale` field; set env on the Pi.
-- Content size is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000).
+- Cached **text** for Q&A is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000). **PDF binaries** are downloaded up to `GOOGLE_DRIVE_MAX_PDF_DOWNLOAD_BYTES` (default 20_000_000) before `pypdf` extraction; extracted text is then clipped to the export cap.
 - Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Tune with:
 
 | Setting | Default | Purpose |
 |---------|---------|---------|
+| `GOOGLE_DRIVE_MAX_EXPORT_BYTES` | `1000000` | Max UTF-8 text kept in the Drive cache for Q&A |
+| `GOOGLE_DRIVE_MAX_PDF_DOWNLOAD_BYTES` | `20000000` | Max PDF file size downloaded from Drive for parsing |
 | `GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS` | `6000` | At or below this length, one LLM call |
 | `GOOGLE_DRIVE_ASK_CHUNK_CHARS` | `3500` | Max characters per map step |
 | `GOOGLE_DRIVE_ASK_CHUNK_OVERLAP` | `200` | Overlap between chunks |
