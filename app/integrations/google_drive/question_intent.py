@@ -11,6 +11,7 @@ _COUNT_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         r"\bkuinka\s+monta\b",
         r"\bmonessako\b",
         r"\bmontako\b",
+        r"\bpaljonko\b",
         r"\bhow\s+many\b",
         r"\bhow\s+much\b",
         r"\bcount\b",

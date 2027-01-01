@@ -20,6 +20,7 @@ def isolated_drive_cache(tmp_path, monkeypatch: pytest.MonkeyPatch):
     cache_dir = tmp_path / "drive_context"
     monkeypatch.setenv("GOOGLE_DRIVE_CACHE_DIR", str(cache_dir))
     monkeypatch.setenv("GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND", "false")
+    monkeypatch.setenv("GOOGLE_DRIVE_ASK_BACKGROUND", "false")
     get_settings.cache_clear()
     yield cache_dir
     get_settings.cache_clear()

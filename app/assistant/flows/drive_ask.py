@@ -19,6 +19,7 @@ from app.integrations.google_drive.question_intent import (
     DriveQuestionKind,
     classify_drive_question,
 )
+from app.integrations.google_drive.relevant_excerpt import narrow_relevant_excerpt
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.factory import get_llm_client
 from app.llm.protocol import LLMClient
@@ -127,6 +128,48 @@ def _post_process_answer(
     return result
 
 
+def _is_drive_no_answer_text(answer: str) -> bool:
+    stripped = answer.strip()
+    if not stripped:
+        return True
+    for key in ("no_answer_in_file", "no_relevant_info"):
+        if stripped == drive_user_text(key):
+            return True
+    return False
+
+
+def _try_narrow_excerpt_answer(
+    *,
+    name: str,
+    content: str,
+    truncated: bool,
+    question: str,
+    kind: DriveQuestionKind,
+    limits: DriveAskCharLimits,
+) -> str | None:
+    excerpt = narrow_relevant_excerpt(
+        content,
+        question,
+        max_chars=limits.single_shot_chars,
+    )
+    if not excerpt.strip():
+        return None
+    partial = truncated or len(excerpt) < len(content.strip())
+    try:
+        answer = _answer_single_shot(
+            name=name,
+            content=excerpt,
+            truncated=partial,
+            question=question,
+            kind=kind,
+        )
+    except DriveAskLlmError:
+        return None
+    if _is_drive_no_answer_text(answer):
+        return None
+    return answer
+
+
 def answer_from_file_text(
     *,
     name: str,
@@ -144,6 +187,17 @@ def answer_from_file_text(
         name=name,
         max_output_tokens=output_tokens,
     )
+    if kind == "narrow" and len(content) > limits.single_shot_chars:
+        excerpt_answer = _try_narrow_excerpt_answer(
+            name=name,
+            content=content,
+            truncated=truncated,
+            question=question,
+            kind=kind,
+            limits=limits,
+        )
+        if excerpt_answer is not None:
+            return excerpt_answer
     if len(content) <= limits.single_shot_chars:
         try:
             return _answer_single_shot(

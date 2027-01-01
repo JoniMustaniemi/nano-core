@@ -16,6 +16,7 @@ def test_count_is_not_summary() -> None:
     assert is_drive_count_question("kuinka monta työpaikkaa on listattuna?")
     assert not is_drive_summary_question("kuinka monta työpaikkaa on listattuna?")
     assert classify_drive_question("kuinka monta työpaikkaa on listattuna?") == "narrow"
+    assert classify_drive_question("paljonko on jonin palkka") == "narrow"
 
 
 def test_default_question() -> None:

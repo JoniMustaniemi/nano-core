@@ -16,6 +16,11 @@ from app.integrations.google_drive import (
     parse_drive_file_id,
     read_file_content,
 )
+from app.integrations.google_drive.ask_jobs import (
+    DriveAskJobSnapshot,
+    read_drive_ask_job,
+    schedule_drive_cached_ask,
+)
 from app.integrations.google_drive.cache_jobs import schedule_drive_cache_normalization
 from app.integrations.google_drive.client import MIME_PDF
 from app.integrations.google_drive.context_store import (
@@ -88,6 +93,24 @@ class DriveCachePutRequest(BaseModel):
 class DriveAskRequest(BaseModel):
     question: str = Field(min_length=1)
     file_url: str | None = None
+
+
+class DriveAskStatusResponse(BaseModel):
+    status: str
+    question: str | None = None
+    content: str | None = None
+    detail: str | None = None
+    speak: bool = False
+
+
+def _ask_status_response(snapshot: DriveAskJobSnapshot) -> DriveAskStatusResponse:
+    return DriveAskStatusResponse(
+        status=snapshot.status,
+        question=snapshot.question,
+        content=snapshot.content,
+        detail=snapshot.detail,
+        speak=False,
+    )
 
 
 def _cache_response(
@@ -338,8 +361,16 @@ def export_drive_pdf_as_txt(file_id: str) -> None:
     )
 
 
-@router.post("/ask", response_model=ChatResponse)
-def ask_drive_file(request: DriveAskRequest) -> ChatResponse:
+@router.get("/ask", response_model=DriveAskStatusResponse)
+def get_drive_ask_status() -> DriveAskStatusResponse:
+    return _ask_status_response(read_drive_ask_job())
+
+
+@router.post("/ask", response_model=None)
+def ask_drive_file(
+    request: DriveAskRequest,
+    response: Response,
+) -> ChatResponse | DriveAskStatusResponse:
     file_url = (request.file_url or "").strip()
     if file_url:
         try:
@@ -361,10 +392,29 @@ def ask_drive_file(request: DriveAskRequest) -> ChatResponse:
             DriveAskLlmError,
         ) as exc:
             raise drive_error_to_http(exc) from exc
-    else:
+        return ChatResponse(content=content, speak=False)
+
+    settings = get_settings()
+    if settings.google_drive_ask_background:
         try:
-            content = _drive_ask_flow.answer_cached(request.question)
-        except (DriveCacheMissingError, DriveAskLlmError) as exc:
+            load_cache_meta()
+        except DriveCacheMissingError as exc:
             raise drive_error_to_http(exc) from exc
+
+        schedule_drive_cached_ask(
+            request.question,
+            answer_cached=_drive_ask_flow.answer_cached,
+        )
+        response.status_code = 202
+        return DriveAskStatusResponse(
+            status="pending",
+            question=request.question.strip(),
+            speak=False,
+        )
+
+    try:
+        content = _drive_ask_flow.answer_cached(request.question)
+    except (DriveCacheMissingError, DriveAskLlmError) as exc:
+        raise drive_error_to_http(exc) from exc
 
     return ChatResponse(content=content, speak=False)
