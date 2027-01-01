@@ -61,3 +61,36 @@ def test_polish_rewrites_when_misaligned() -> None:
 def test_judge_drive_answer_alignment_invalid_json_returns_no_problems() -> None:
     client = _AlignClient(["not json"])
     assert judge_drive_answer_alignment(client, "what is sneaking", "some text") == []
+
+
+def test_polish_replaces_none_meta_fix_with_source_answer() -> None:
+    judge = json.dumps(
+        {
+            "answers_question": False,
+            "problems": ["Answer does not explain favorites."],
+        }
+    )
+    bad_fix = (
+        "NONE\n"
+        "The draft answer is not a direct fix for the listed quality problems. "
+        "Therefore, none of the given options are suitable responses based on the criteria."
+    )
+    refreshed = (
+        "In Items and Magic menus, select an item and press Y to mark it as a favorite. "
+        "Use M or Q to open and cycle the favorites list while playing."
+    )
+    material = (
+        "FAVORITES\n"
+        "Define favorites in Items and Magic menus by pressing Y on a selection. "
+        "Pull up favorites with M or Q while playing."
+    )
+    client = _AlignClient([judge, bad_fix, refreshed])
+    draft = "The Items menu has many categories unrelated to favorites."
+    result = polish_drive_answer_alignment(
+        client,
+        question="explain how favorites work",
+        answer=draft,
+        source_material=material,
+    )
+    assert result == refreshed
+    assert client.calls == 3

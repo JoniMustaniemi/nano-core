@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import re
 
-from app.assistant.flows.drive_ask_align import polish_drive_answer_alignment
+from app.assistant.flows.drive_ask_align import (
+    drive_answer_is_unusable,
+    polish_drive_answer_alignment,
+)
 from app.assistant.flows.drive_ask_quality import (
     answer_uses_outside_knowledge,
     summary_answer_needs_retry,
@@ -122,7 +125,7 @@ def _needs_uncertain_reply(question: str, answer: str) -> bool:
     stripped = answer.strip()
     if not stripped:
         return True
-    if _is_none_note(stripped):
+    if _is_none_note(stripped) or drive_answer_is_unusable(stripped):
         return True
     if answer_uses_outside_knowledge(stripped):
         return True
@@ -426,6 +429,13 @@ def _answer_chunked(
         max_tokens=max_tokens,
         temperature=temperature,
     )
+    alignment_source = keyword_search_excerpt(
+        content,
+        question,
+        max_chars=12_000,
+    ).strip()
+    if not alignment_source:
+        alignment_source = _format_collected_notes(notes)
     return _post_process_answer(
         client,
         question=question,
@@ -433,7 +443,7 @@ def _answer_chunked(
         answer=answer,
         file_name=name,
         messages_for_retry=messages if kind == "summary" else None,
-        source_material=_format_collected_notes(notes),
+        source_material=alignment_source,
     )
 
 

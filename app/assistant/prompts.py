@@ -356,7 +356,8 @@ _DRIVE_ASK_ANSWER_FIX = _section(
     "Rewrite it so it directly answers the user's question using only the file source material below.",
     "Fix every listed quality problem in a single reply.",
     "Answer in the same language as the user's question.",
-    "If the source material cannot support an answer, reply with exactly: NONE",
+    "If the source material cannot support an answer, reply with exactly: NONE and no other words.",
+    "Do not describe the quality check, the draft answer, or why you cannot fix it.",
     "Do not invent facts beyond the source material.",
     "Return only the fixed answer text.",
 )
