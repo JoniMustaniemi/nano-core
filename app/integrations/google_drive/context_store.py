@@ -126,3 +126,9 @@ def load_cache_raw_text() -> str:
     if raw_path.is_file():
         return raw_path.read_text(encoding="utf-8")
     return (root / _CONTENT_FILE).read_text(encoding="utf-8")
+
+
+def load_cache_raw_content() -> tuple[str, str, bool]:
+    """Return file name, extracted text before LLM normalize, and truncated flag."""
+    meta = load_cache_meta()
+    return meta.name, load_cache_raw_text(), meta.truncated

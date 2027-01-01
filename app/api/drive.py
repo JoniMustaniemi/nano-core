@@ -23,6 +23,7 @@ from app.integrations.google_drive.context_store import (
     DriveCacheMissingError,
     clear_cache,
     load_cache_meta,
+    load_cache_raw_content,
     load_cache_text,
     replace_cache,
 )
@@ -33,12 +34,7 @@ from app.integrations.google_drive.listing import (
     list_selectable_files,
 )
 from app.integrations.google_drive.mime_resolve import effective_mime_type
-from app.integrations.google_drive.pdf_export import (
-    PdfTextExportResult,
-    export_pdf_to_library_text,
-    read_pdf_text_from_drive,
-    write_pdf_sidecar_to_library,
-)
+from app.integrations.google_drive.pdf_export import read_pdf_text_from_drive
 from app.integrations.google_drive.text_files import GoogleDriveWriteError
 from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.llm.schemas import ChatResponse
@@ -93,22 +89,10 @@ class DriveAskRequest(BaseModel):
     file_url: str | None = None
 
 
-def _text_export_info(result: PdfTextExportResult | None) -> DriveTextExportInfo | None:
-    if result is None:
-        return None
-    if not result.text_file_id or not result.text_file_name:
-        return None
-    return DriveTextExportInfo(
-        text_file_id=result.text_file_id,
-        text_file_name=result.text_file_name,
-        created=bool(result.text_file_created),
-    )
-
-
 def _cache_response(
     meta: DriveCacheMeta,
     *,
-    text_export: PdfTextExportResult | None = None,
+    text_export: DriveTextExportInfo | None = None,
 ) -> DriveCacheResponse:
     return DriveCacheResponse(
         file_id=meta.file_id,
@@ -118,7 +102,7 @@ def _cache_response(
         truncated=meta.truncated,
         size=meta.size,
         normalization_applied=meta.normalization_applied,
-        text_export=_text_export_info(text_export),
+        text_export=text_export,
     )
 
 
@@ -207,6 +191,27 @@ def get_drive_cache_content() -> Response:
     return Response(content=content, media_type="text/plain; charset=utf-8", headers=headers)
 
 
+@router.get("/cache/raw-content")
+def get_drive_cache_raw_content() -> Response:
+    """Extracted text before LLM cache normalization (debug / compare to ``/cache/content``)."""
+    try:
+        meta = load_cache_meta()
+        name, content, truncated = load_cache_raw_content()
+    except DriveCacheMissingError as exc:
+        raise drive_error_to_http(exc) from exc
+
+    headers: dict[str, str] = {
+        "X-File-Name": name,
+        "X-Char-Count": str(len(content)),
+        "X-Cache-Layer": "raw",
+    }
+    if truncated or meta.truncated:
+        headers["X-Content-Truncated"] = "true"
+    if meta.normalization_applied:
+        headers["X-Normalization-Applied"] = "true"
+    return Response(content=content, media_type="text/plain; charset=utf-8", headers=headers)
+
+
 @router.put("/cache", response_model=DriveCacheResponse)
 def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     try:
@@ -214,7 +219,6 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     except GoogleDriveIdError:
         file_id = request.file_id.strip()
 
-    pdf_export: PdfTextExportResult | None = None
     try:
         assert_file_in_library_folder(file_id)
         metadata = get_file_metadata(file_id)
@@ -260,31 +264,7 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         normalization_applied=normalization_applied,
     )
 
-    if resolved_mime == MIME_PDF:
-        try:
-            text_file_id, text_file_name, created = write_pdf_sidecar_to_library(
-                file_id,
-                name,
-                cache_content,
-            )
-            pdf_export = PdfTextExportResult(
-                pdf_file_id=file_id,
-                pdf_name=name,
-                text=cache_content,
-                truncated=truncated,
-                text_file_id=text_file_id,
-                text_file_name=text_file_name,
-                text_file_created=created,
-            )
-        except (
-            GoogleDriveWriteError,
-            GoogleDriveAccessError,
-            GoogleDriveLibraryFolderNotFoundError,
-            HttpError,
-        ):
-            pdf_export = None
-
-    return _cache_response(meta, text_export=pdf_export)
+    return _cache_response(meta, text_export=None)
 
 
 @router.delete("/cache", status_code=204)
@@ -342,38 +322,14 @@ class DrivePdfExportResponse(BaseModel):
     truncated: bool
 
 
-@router.post("/files/{file_id}/export-txt", response_model=DrivePdfExportResponse)
-def export_drive_pdf_as_txt(file_id: str) -> DrivePdfExportResponse:
-    """Extract PDF text and mirror it as a ``.txt`` file in the Nano Drive folder."""
-    try:
-        parsed_id = parse_drive_file_id(file_id)
-    except GoogleDriveIdError:
-        parsed_id = file_id.strip()
-
-    try:
-        result = export_pdf_to_library_text(parsed_id, write_sidecar=True)
-    except (
-        GoogleDriveAuthenticationError,
-        GoogleDriveNotFoundError,
-        GoogleDriveAccessError,
-        GoogleDriveBinaryNotSupportedError,
-        GoogleDriveWriteError,
-        GoogleDriveFileNotInLibraryFolderError,
-        GoogleDriveLibraryFolderNotFoundError,
-        HttpError,
-    ) as exc:
-        raise drive_error_to_http(exc) from exc
-
-    if not result.text_file_id or not result.text_file_name:
-        raise HTTPException(status_code=500, detail="PDF export did not produce a text file.")
-
-    return DrivePdfExportResponse(
-        pdf_file_id=result.pdf_file_id,
-        pdf_name=result.pdf_name,
-        text_file_id=result.text_file_id,
-        text_file_name=result.text_file_name,
-        created=bool(result.text_file_created),
-        truncated=result.truncated,
+@router.post("/files/{file_id}/export-txt")
+def export_drive_pdf_as_txt(file_id: str) -> None:
+    """Deprecated: PDF text is cached on the Pi only; Drive ``.txt`` sidecars are not created."""
+    del file_id
+    raise HTTPException(
+        status_code=410,
+        detail="Drive PDF text export to a .txt file is no longer available. "
+        "Select the PDF in the library to cache text on the Pi.",
     )
 
 

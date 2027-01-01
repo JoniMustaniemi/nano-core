@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=60, ge=1)
     llm_context_size: int = Field(default=32768, ge=512)
     llm_max_tokens: int = Field(default=512, ge=1)
+    llm_prompt_chars_per_token: int = Field(default=3, ge=2, le=8)
+    llm_prompt_safety_tokens: int = Field(default=256, ge=64)
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
     voice_backend: Literal["glados"] = "glados"
     voice_glados_repo_path: str = "./vendor/GLaDOS-TTS"
@@ -42,6 +44,7 @@ class Settings(BaseSettings):
     google_drive_ask_chunk_overlap: int = Field(default=200, ge=0)
     google_drive_ask_max_chunks: int = Field(default=12, ge=1)
     google_drive_ask_single_shot_chars: int = Field(default=6000, ge=500)
+    google_drive_ask_reduce_max_chars: int = Field(default=14_000, ge=1000)
     google_drive_locale: Literal["fi", "en"] = "fi"
     google_drive_ask_summary_max_tokens: int = Field(default=768, ge=256)
     google_drive_ask_factual_temperature: float = Field(default=0.25, ge=0.0, le=1.0)

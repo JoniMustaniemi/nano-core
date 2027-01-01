@@ -16,6 +16,10 @@ FIXTURE = Path(__file__).parent / "fixtures" / "drive_mess_master.txt"
 def clear_settings_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS", "50000")
     get_settings.cache_clear()
+    monkeypatch.setattr(
+        "app.integrations.google_drive.llm_budget.effective_context_tokens",
+        lambda: 32_768,
+    )
 
 
 def test_summary_question_uses_summary_prompt(monkeypatch: pytest.MonkeyPatch) -> None:

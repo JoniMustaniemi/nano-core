@@ -63,8 +63,11 @@ def test_load_local_model_downgrades_on_failure(monkeypatch, tmp_path: Path) -> 
         lambda _path, requested: [size for size in CONTEXT_SIZE_LADDER if size <= requested],
     )
 
-    load_local_model.cache_clear()
+    from app.llm.context_sizing import clear_local_model_cache, resolved_local_context_size
+
+    clear_local_model_cache()
     model = load_local_model(str(model_path), 32768)
+    assert resolved_local_context_size(str(model_path), 32768) == 4096
 
     assert isinstance(model, FakeLlama)
     assert 32768 in attempts
@@ -99,6 +102,8 @@ def test_load_local_model_raises_clear_error_when_all_sizes_fail(
         ),
     )
 
-    load_local_model.cache_clear()
+    from app.llm.context_sizing import clear_local_model_cache
+
+    clear_local_model_cache()
     with pytest.raises(LocalModelLoadError, match="could not load"):
         load_local_model(str(model_path), 32768)
