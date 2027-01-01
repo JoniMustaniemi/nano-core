@@ -32,6 +32,7 @@ class _AskJobRecord:
     generation: int
     status: Literal["pending", "ready", "error"]
     question: str
+    conversation_context: str = ""
     content: str | None = None
     detail: str | None = None
     started_at: str = ""
@@ -57,6 +58,7 @@ def _load_record() -> _AskJobRecord | None:
         generation=int(data.get("generation", 0)),
         status=status,
         question=str(data.get("question", "")),
+        conversation_context=str(data.get("conversation_context", "") or ""),
         content=str(data["content"]) if data.get("content") is not None else None,
         detail=str(data["detail"]) if data.get("detail") is not None else None,
         started_at=str(data.get("started_at", "")),
@@ -97,7 +99,11 @@ def read_drive_ask_job(*, job_id: int | None = None) -> DriveAskJobSnapshot:
         )
 
 
-def start_drive_ask_job(question: str) -> int:
+def start_drive_ask_job(
+    question: str,
+    *,
+    conversation_context: str = "",
+) -> int:
     global _generation
     text = question.strip()
     if not text:
@@ -111,6 +117,7 @@ def start_drive_ask_job(question: str) -> int:
             generation=generation,
             status="pending",
             question=text,
+            conversation_context=(conversation_context or "").strip()[:2400],
             started_at=datetime.now(UTC).isoformat(),
         )
         _save_record(record)

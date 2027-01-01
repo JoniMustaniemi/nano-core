@@ -76,6 +76,7 @@ def test_post_drive_ask_success(
     mock_drive_ask.answer.assert_called_once_with(
         file_id="abc123XYZ",
         question="What is this about?",
+        conversation_context="",
     )
 
 

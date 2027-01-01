@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nano-core"
-version = "0.1.91"
+version = "0.1.92"
 description = ""
 readme = "README.md"
 requires-python = ">=3.12"

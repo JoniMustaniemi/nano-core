@@ -97,6 +97,7 @@ class DriveCachePutRequest(BaseModel):
 class DriveAskRequest(BaseModel):
     question: str = Field(min_length=1)
     file_url: str | None = None
+    conversation_context: str | None = Field(default=None, max_length=2400)
 
 
 class DriveAskStatusResponse(BaseModel):
@@ -393,7 +394,11 @@ def ask_drive_file(
             ) from exc
 
         try:
-            content = _drive_ask_flow.answer(file_id=file_id, question=request.question)
+            content = _drive_ask_flow.answer(
+                file_id=file_id,
+                question=request.question,
+                conversation_context=request.conversation_context or "",
+            )
         except (
             GoogleDriveAuthenticationError,
             GoogleDriveNotFoundError,
@@ -411,6 +416,7 @@ def ask_drive_file(
             load_cache_meta()
             generation = schedule_drive_cached_ask(
                 request.question,
+                conversation_context=request.conversation_context or "",
                 answer_cached=_drive_ask_flow.answer_cached,
             )
         except DriveCacheMissingError as exc:
@@ -430,7 +436,10 @@ def ask_drive_file(
         )
 
     try:
-        content = _drive_ask_flow.answer_cached(request.question)
+        content = _drive_ask_flow.answer_cached(
+            request.question,
+            conversation_context=request.conversation_context or "",
+        )
     except (DriveCacheMissingError, DriveAskLlmError) as exc:
         raise drive_error_to_http(exc) from exc
     except Exception as exc:

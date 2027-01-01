@@ -142,7 +142,10 @@ def test_post_ask_from_cache(
     )
     assert response.status_code == 200
     assert response.json()["content"] == "Cached answer."
-    flow.answer_cached.assert_called_once_with("Summarize?")
+    flow.answer_cached.assert_called_once_with(
+        "Summarize?",
+        conversation_context="",
+    )
 
 
 def test_post_ask_without_cache_returns_404(

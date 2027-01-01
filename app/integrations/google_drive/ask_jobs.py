@@ -26,13 +26,21 @@ __all__ = [
 def schedule_drive_cached_ask(
     question: str,
     *,
-    answer_cached: Callable[[str], str],
+    conversation_context: str = "",
+    answer_cached: Callable[..., str],
 ) -> int:
-    generation = start_drive_ask_job(question)
+    ctx = (conversation_context or "").strip()[:2400]
+    generation = start_drive_ask_job(
+        question,
+        conversation_context=ctx,
+    )
 
     def _run() -> None:
         try:
-            content = answer_cached(question.strip())
+            content = answer_cached(
+                question.strip(),
+                conversation_context=ctx,
+            )
             finish_drive_ask_job(generation=generation, status="ready", content=content)
         except DriveCacheMissingError as exc:
             finish_drive_ask_job(
