@@ -5,6 +5,7 @@ from googleapiclient.errors import HttpError
 from pydantic import BaseModel, Field
 
 from app.assistant.flows.drive_ask import DriveAskFlow, DriveAskLlmError
+from app.config import get_settings
 from app.integrations.google_drive import (
     GoogleDriveAccessError,
     GoogleDriveAuthenticationError,
@@ -15,6 +16,7 @@ from app.integrations.google_drive import (
     parse_drive_file_id,
     read_file_content,
 )
+from app.integrations.google_drive.cache_normalize import normalize_drive_cache_text
 from app.integrations.google_drive.client import MIME_PDF
 from app.integrations.google_drive.context_store import (
     DriveCacheMeta,
@@ -78,6 +80,7 @@ class DriveCacheResponse(BaseModel):
     cached_at: str
     truncated: bool
     size: int | None = None
+    normalization_applied: bool = False
     text_export: DriveTextExportInfo | None = None
 
 
@@ -114,6 +117,7 @@ def _cache_response(
         cached_at=meta.cached_at,
         truncated=meta.truncated,
         size=meta.size,
+        normalization_applied=meta.normalization_applied,
         text_export=_text_export_info(text_export),
     )
 
@@ -232,15 +236,28 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     ) as exc:
         raise drive_error_to_http(exc) from exc
 
+    raw_content = content
+    cache_content = raw_content
+    normalization_applied = False
+    if get_settings().google_drive_cache_normalize_enabled:
+        try:
+            cache_content = normalize_drive_cache_text(name=name, raw=raw_content)
+            normalization_applied = True
+        except DriveAskLlmError:
+            cache_content = raw_content
+            normalization_applied = False
+
     size_raw = metadata.get("size")
     size = int(size_raw) if isinstance(size_raw, int) else None
     meta = replace_cache(
         file_id=str(metadata.get("id") or file_id),
         name=name,
         mime_type=mime_type,
-        content=content,
+        content=cache_content,
         truncated=truncated,
         size=size,
+        raw_content=raw_content,
+        normalization_applied=normalization_applied,
     )
 
     if resolved_mime == MIME_PDF:
@@ -248,12 +265,12 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
             text_file_id, text_file_name, created = write_pdf_sidecar_to_library(
                 file_id,
                 name,
-                content,
+                cache_content,
             )
             pdf_export = PdfTextExportResult(
                 pdf_file_id=file_id,
                 pdf_name=name,
-                text=content,
+                text=cache_content,
                 truncated=truncated,
                 text_file_id=text_file_id,
                 text_file_name=text_file_name,

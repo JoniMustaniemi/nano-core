@@ -43,6 +43,10 @@ def test_put_and_get_cache(
         "app.api.drive.read_file_content",
         lambda _file_id: ("Notes", "hello", False),
     )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
+    )
 
     response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
     assert response.status_code == 200
@@ -68,6 +72,10 @@ def test_second_put_replaces_cache(
     monkeypatch.setattr(
         "app.api.drive.read_file_content",
         lambda file_id: (file_id, f"body-{file_id}", False),
+    )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
     )
 
     client.put("/api/drive/cache", json={"file_id": "first1234567890"})
@@ -191,6 +199,73 @@ def test_get_cache_content_without_file_returns_404(
     assert response.status_code == 404
 
 
+def test_put_cache_applies_normalization(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "abc1234567890",
+            "name": "Budget.pdf",
+            "mimeType": "application/pdf",
+            "size": 100,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_pdf_text_from_drive",
+        lambda _file_id: ("Budget.pdf", "raw messy text", False),
+    )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: "## Organized\n\nraw messy text",
+    )
+    monkeypatch.setattr(
+        "app.api.drive.write_pdf_sidecar_to_library", lambda *_a, **_k: ("t", "t.txt", True)
+    )
+
+    response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["normalization_applied"] is True
+    assert client.get("/api/drive/cache/content").text.startswith("## Organized")
+
+
+def test_put_cache_normalization_failure_uses_raw(
+    client: TestClient,
+    isolated_drive_cache,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.assistant.flows.drive_ask import DriveAskLlmError
+
+    monkeypatch.setattr("app.api.drive.assert_file_in_library_folder", lambda _file_id: None)
+    monkeypatch.setattr(
+        "app.api.drive.get_file_metadata",
+        lambda _file_id: {
+            "id": "abc1234567890",
+            "name": "Notes",
+            "mimeType": "text/plain",
+            "size": 5,
+        },
+    )
+    monkeypatch.setattr(
+        "app.api.drive.read_file_content",
+        lambda _file_id: ("Notes", "raw only", False),
+    )
+
+    def fail_normalize(**_kwargs: object) -> str:
+        raise DriveAskLlmError("llm down")
+
+    monkeypatch.setattr("app.api.drive.normalize_drive_cache_text", fail_normalize)
+
+    response = client.put("/api/drive/cache", json={"file_id": "abc1234567890"})
+    assert response.status_code == 200
+    assert response.json()["normalization_applied"] is False
+    assert client.get("/api/drive/cache/content").text == "raw only"
+
+
 def test_put_cache_pdf(
     client: TestClient,
     isolated_drive_cache,
@@ -209,6 +284,10 @@ def test_put_cache_pdf(
     monkeypatch.setattr(
         "app.api.drive.read_pdf_text_from_drive",
         lambda _file_id: ("Manual.pdf", "Chapter one", False),
+    )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
     )
     monkeypatch.setattr(
         "app.api.drive.write_pdf_sidecar_to_library",
@@ -248,6 +327,10 @@ def test_put_cache_pdf_succeeds_when_sidecar_raises_http_error(
         "app.api.drive.read_pdf_text_from_drive",
         lambda _file_id: ("Manual.pdf", "Chapter one", False),
     )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
+    )
 
     response_mock = MagicMock(status=502)
 
@@ -282,6 +365,10 @@ def test_put_cache_pdf_succeeds_when_sidecar_write_fails(
     monkeypatch.setattr(
         "app.api.drive.read_pdf_text_from_drive",
         lambda _file_id: ("Manual.pdf", "Chapter one", False),
+    )
+    monkeypatch.setattr(
+        "app.api.drive.normalize_drive_cache_text",
+        lambda **_kwargs: _kwargs["raw"],
     )
 
     def fail_sidecar(*_args: object, **_kwargs: object) -> tuple[str, str, bool]:

@@ -45,6 +45,13 @@ class Settings(BaseSettings):
     google_drive_locale: Literal["fi", "en"] = "fi"
     google_drive_ask_summary_max_tokens: int = Field(default=768, ge=256)
     google_drive_ask_factual_temperature: float = Field(default=0.25, ge=0.0, le=1.0)
+    google_drive_cache_normalize_enabled: bool = True
+    google_drive_cache_normalize_single_shot_chars: int = Field(default=6000, ge=500)
+    google_drive_cache_normalize_chunk_chars: int = Field(default=3000, ge=500)
+    google_drive_cache_normalize_chunk_overlap: int = Field(default=200, ge=0)
+    google_drive_cache_normalize_max_chunks: int = Field(default=32, ge=1)
+    google_drive_cache_normalize_max_tokens: int = Field(default=2048, ge=256)
+    google_drive_cache_normalize_reduce_max_chars: int = Field(default=14_000, ge=1000)
     api_key: str = ""
     cors_allowed_origins: list[str] = Field(default_factory=list)
     auto_update_on_start: bool = False

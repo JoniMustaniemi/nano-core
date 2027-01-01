@@ -9,8 +9,10 @@ from app.config import get_settings
 
 _META_FILE = "meta.json"
 _CONTENT_FILE = "content.txt"
+_RAW_CONTENT_FILE = "content.raw.txt"
 _META_NEW = "meta.json.new"
 _CONTENT_NEW = "content.txt.new"
+_RAW_CONTENT_NEW = "content.raw.txt.new"
 
 
 class DriveCacheMissingError(FileNotFoundError):
@@ -25,6 +27,7 @@ class DriveCacheMeta:
     cached_at: str
     truncated: bool
     size: int | None = None
+    normalization_applied: bool = False
 
 
 def _cache_root() -> Path:
@@ -53,6 +56,8 @@ def replace_cache(
     content: str,
     truncated: bool,
     size: int | None = None,
+    raw_content: str | None = None,
+    normalization_applied: bool = False,
 ) -> DriveCacheMeta:
     """
     Replace the singleton Drive text cache on disk (write new files, then swap).
@@ -67,18 +72,25 @@ def replace_cache(
         cached_at=datetime.now(UTC).isoformat(),
         truncated=truncated,
         size=size,
+        normalization_applied=normalization_applied,
     )
 
     content_new = root / _CONTENT_NEW
+    raw_new = root / _RAW_CONTENT_NEW
     meta_new = root / _META_NEW
     content_new.write_text(content, encoding="utf-8")
+    raw_payload = raw_content if raw_content is not None else content
+    raw_new.write_text(raw_payload, encoding="utf-8")
     meta_new.write_text(json.dumps(asdict(meta), indent=2), encoding="utf-8")
 
     final_content = root / _CONTENT_FILE
+    final_raw = root / _RAW_CONTENT_FILE
     final_meta = root / _META_FILE
     final_content.unlink(missing_ok=True)
+    final_raw.unlink(missing_ok=True)
     final_meta.unlink(missing_ok=True)
     content_new.replace(final_content)
+    raw_new.replace(final_raw)
     meta_new.replace(final_meta)
 
     return meta
@@ -97,6 +109,7 @@ def load_cache_meta() -> DriveCacheMeta:
         cached_at=str(data["cached_at"]),
         truncated=bool(data["truncated"]),
         size=int(data["size"]) if data.get("size") is not None else None,
+        normalization_applied=bool(data.get("normalization_applied", False)),
     )
 
 
@@ -105,3 +118,11 @@ def load_cache_text() -> tuple[str, str, bool]:
     root = _cache_root()
     content = (root / _CONTENT_FILE).read_text(encoding="utf-8")
     return meta.name, content, meta.truncated
+
+
+def load_cache_raw_text() -> str:
+    root = _cache_root()
+    raw_path = root / _RAW_CONTENT_FILE
+    if raw_path.is_file():
+        return raw_path.read_text(encoding="utf-8")
+    return (root / _CONTENT_FILE).read_text(encoding="utf-8")

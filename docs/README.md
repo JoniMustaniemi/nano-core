@@ -224,6 +224,13 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `true` | Run one LLM tidy pass when caching a file (`PUT /api/drive/cache`) |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_SINGLE_SHOT_CHARS` | `6000` | Below this length, one tidy LLM call; above uses chunk map-reduce |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_CHUNK_CHARS` | `3000` | Characters per tidy map step |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_CHUNKS` | `32` | Max tidy map steps |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_TOKENS` | `2048` | Output token budget per tidy LLM call |
+
+On cache, extracted text is saved as `content.raw.txt`; tidied text is stored in `content.txt` for Q&A (`normalization_applied` in cache meta). If a single tidy call fails, Nano retries with chunks; if merge still fails, parts are concatenated with headings so nothing is dropped.
 
 **Supported file types (text for Q&A):** Google Docs/Sheets/Slides (export), uploaded PDF (`pypdf`), Office Open XML (`.docx` / `.xlsx` / `.pptx`), and text-like files (including XML/JSON when Drive labels them or the extension is known). Mislabeled `application/octet-stream` uploads are routed by file extension. Reading any shared file does not require the **Nano** folder; PDF sidecar `.txt` files on Drive are written only when caching a PDF from the library (`PUT /api/drive/cache`) or calling `POST /api/drive/files/{id}/export-txt`.
 

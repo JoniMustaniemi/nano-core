@@ -312,3 +312,35 @@ _DRIVE_ASK_REDUCE_SUMMARY = _section(
 )
 
 DRIVE_ASK_REDUCE_SUMMARY_PROMPT = _section(_DRIVE_ASK_REDUCE_SUMMARY)
+
+_DRIVE_CACHE_NORMALIZE = _section(
+    "You reorganize messy text extracted from a spreadsheet or PDF into a readable document.",
+    "Use the same language as the source text (e.g. Finnish labels stay Finnish).",
+    "Use markdown headings, lists, and tables where helpful.",
+    "Preserve every number, currency amount, name, and label from the input; do not round, omit rows, or invent values.",
+    "This is layout cleanup only—not a summary. Do not drop sections or figures.",
+    "If grouping is unclear, keep the line under the nearest heading or mark [unclear grouping]; do not guess.",
+    "Return only the reorganized document with no preamble or commentary.",
+)
+
+DRIVE_CACHE_NORMALIZE_PROMPT = _section(_DRIVE_CACHE_NORMALIZE)
+
+_DRIVE_CACHE_NORMALIZE_CHUNK = _section(
+    "You reorganize one excerpt from a larger extracted spreadsheet or PDF document.",
+    "Use the same language as the excerpt.",
+    "Preserve every number, currency, name, and label in this excerpt; do not invent values.",
+    "Output markdown fragments (headings, lists, table rows) for this part only.",
+    "Return only the reorganized excerpt text.",
+)
+
+DRIVE_CACHE_NORMALIZE_CHUNK_PROMPT = _section(_DRIVE_CACHE_NORMALIZE_CHUNK)
+
+_DRIVE_CACHE_NORMALIZE_REDUCE = _section(
+    "You merge reorganized excerpts from one document into a single coherent markdown document.",
+    "Use the same language as the excerpts.",
+    "Preserve every number, currency, name, and label from the excerpts; do not drop or invent figures.",
+    "Remove duplicate headings only when the same section appears twice verbatim.",
+    "Return only the final merged document with no preamble.",
+)
+
+DRIVE_CACHE_NORMALIZE_REDUCE_PROMPT = _section(_DRIVE_CACHE_NORMALIZE_REDUCE)
