@@ -212,19 +212,19 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 - Non-file URLs (e.g. Drive search links): `POST /api/drive/ask` → **400**; legacy chat → **200** with a helpful `content` message (no long agent loop).
 - **Answers** from `POST /api/drive/ask` follow the **language of the user's question** (LLM prompt policy).
 - **Localization:** API `detail` strings and non-LLM fallbacks follow `GOOGLE_DRIVE_LOCALE` (`fi` default, `en` for English). Legacy chat Drive short-circuit uses the same copy for error paths. No request `locale` field; set env on the Pi.
-- Cached **text** for Q&A is capped by `GOOGLE_DRIVE_MAX_EXPORT_BYTES` (default 1_000_000). **PDF binaries** are downloaded up to `GOOGLE_DRIVE_MAX_PDF_DOWNLOAD_BYTES` (default 20_000_000) before `pypdf` extraction; extracted text is then clipped to the export cap.
-- Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Single-shot and chunk sizes are **`min(env setting, budget from resolved LLM context)`** on the Pi. Tune with:
+- Cached **text** for Q&A is capped after extract (see `app/drive_limits.py`). **PDF binaries** are downloaded up to the PDF limit in that module before `pypdf` extraction; extracted text is then clipped to the export cap. Change limits in code on the Pi, redeploy, and re-cache files — no `.env` required for these defaults.
+- Large cached text is answered with **map-reduce chunking** (one LLM call per excerpt, then a merge call). Single-shot and chunk sizes are **`min(settings ceiling, budget from resolved LLM context)`** on the Pi. Core limits (code defaults in `app/drive_limits.py`):
 
-| Setting | Default | Purpose |
+| Constant | Default | Purpose |
 |---------|---------|---------|
-| `GOOGLE_DRIVE_MAX_EXPORT_BYTES` | `1000000` | Max UTF-8 text kept in the Drive cache for Q&A |
-| `GOOGLE_DRIVE_MAX_PDF_DOWNLOAD_BYTES` | `20000000` | Max PDF file size downloaded from Drive for parsing |
+| `MAX_EXPORT_BYTES` | `8388608` | Max UTF-8 text kept in the Drive cache for Q&A |
+| `MAX_PDF_DOWNLOAD_BYTES` | `25000000` | Max PDF file size downloaded from Drive for parsing |
 | `LLM_PROMPT_CHARS_PER_TOKEN` | `3` | Conservative chars/token for Drive prompt budgeting |
 | `GOOGLE_DRIVE_ASK_SINGLE_SHOT_CHARS` | `6000` | Max length for one ask LLM call (ceiling) |
 | `GOOGLE_DRIVE_ASK_CHUNK_CHARS` | `3500` | Max characters per ask map step (ceiling) |
 | `GOOGLE_DRIVE_ASK_REDUCE_MAX_CHARS` | `14000` | Max collected notes per ask reduce step (ceiling) |
 | `GOOGLE_DRIVE_ASK_CHUNK_OVERLAP` | `200` | Overlap between chunks |
-| `GOOGLE_DRIVE_ASK_MAX_CHUNKS` | `12` | Cap map steps |
+| `ASK_MAX_CHUNKS` | `24` | Cap map steps |
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |

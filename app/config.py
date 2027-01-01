@@ -4,6 +4,16 @@ from typing import Literal
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.drive_limits import (
+    ASK_MAX_CHUNKS as DRIVE_ASK_MAX_CHUNKS,
+)
+from app.drive_limits import (
+    MAX_EXPORT_BYTES as DRIVE_MAX_EXPORT_BYTES,
+)
+from app.drive_limits import (
+    MAX_PDF_DOWNLOAD_BYTES as DRIVE_MAX_PDF_DOWNLOAD_BYTES,
+)
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
@@ -37,12 +47,12 @@ class Settings(BaseSettings):
     google_token_path: str = "./token.json"
     google_calendar_timezone: str = "Europe/Helsinki"
     google_calendar_ids: str = "primary"
-    google_drive_max_export_bytes: int = Field(default=1_000_000, ge=1)
-    google_drive_max_pdf_download_bytes: int = Field(default=20_000_000, ge=1)
+    google_drive_max_export_bytes: int = Field(default=DRIVE_MAX_EXPORT_BYTES, ge=1)
+    google_drive_max_pdf_download_bytes: int = Field(default=DRIVE_MAX_PDF_DOWNLOAD_BYTES, ge=1)
     google_drive_cache_dir: str = "./data/drive_context"
     google_drive_ask_chunk_chars: int = Field(default=3500, ge=500)
     google_drive_ask_chunk_overlap: int = Field(default=200, ge=0)
-    google_drive_ask_max_chunks: int = Field(default=12, ge=1)
+    google_drive_ask_max_chunks: int = Field(default=DRIVE_ASK_MAX_CHUNKS, ge=1)
     google_drive_ask_single_shot_chars: int = Field(default=6000, ge=500)
     google_drive_ask_reduce_max_chars: int = Field(default=14_000, ge=1000)
     google_drive_locale: Literal["fi", "en"] = "fi"
