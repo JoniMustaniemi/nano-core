@@ -9,6 +9,7 @@ from app.assistant.flows.drive_ask_align import (
 )
 from app.assistant.flows.drive_ask_quality import (
     answer_uses_outside_knowledge,
+    strip_drive_answer_prompt_leak,
     summary_answer_needs_retry,
 )
 from app.assistant.prompts import (
@@ -239,7 +240,7 @@ def _post_process_answer(
     retrieval_question: str = "",
 ) -> str:
     lookup_question = (retrieval_question or question).strip()
-    result = answer.strip()
+    result = strip_drive_answer_prompt_leak(answer)
     if summary_answer_needs_retry(question, result) and messages_for_retry is not None:
         expanded = list(messages_for_retry)
         expanded.append(

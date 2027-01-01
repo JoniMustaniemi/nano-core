@@ -108,7 +108,11 @@ def answer_from_source_material(
         return ""
     name = (file_name or "").strip()
     name_line = f"File: {name}\n\n" if name else ""
-    user_message = f"{name_line}File text:\n{material}\n\nQuestion: {q}"
+    if "Recent conversation about this file:" in q or "Interpreted request:" in q:
+        ask_section = q
+    else:
+        ask_section = f"Question: {q}"
+    user_message = f"{name_line}File text:\n{material}\n\n{ask_section}"
     try:
         content = client.complete(
             messages=[

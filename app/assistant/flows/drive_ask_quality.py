@@ -47,3 +47,24 @@ def answer_uses_outside_knowledge(answer: str) -> bool:
     if re.fullmatch(r"n/?a\.?", stripped, flags=re.IGNORECASE):
         return True
     return any(pattern.search(stripped) for pattern in _OUTSIDE_KNOWLEDGE_PATTERNS)
+
+
+_PROMPT_LEAK = re.compile(
+    r"(?:\n\s*)"
+    r"(?:Question:\s*)?"
+    r"(?:Recent conversation about this file:|Interpreted request:)",
+    re.IGNORECASE,
+)
+
+
+def strip_drive_answer_prompt_leak(answer: str) -> str:
+    """
+    Local models sometimes echo Drive ask scaffolding (conversation context, Question: labels).
+    """
+    text = answer.strip()
+    if not text:
+        return text
+    match = _PROMPT_LEAK.search(text)
+    if match:
+        text = text[: match.start()].rstrip()
+    return text
