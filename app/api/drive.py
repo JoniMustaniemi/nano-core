@@ -274,7 +274,10 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
     ) as exc:
         raise drive_error_to_http(exc) from exc
 
+    from app.integrations.google_drive.structure_preparse import structure_preparse
+
     raw_content = content
+    content = structure_preparse(raw_content)
 
     size_raw = metadata.get("size")
     size = int(size_raw) if isinstance(size_raw, int) else None

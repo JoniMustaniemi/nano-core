@@ -11,10 +11,15 @@ _VALUE_SOUP = re.compile(
 )
 
 
+_MIN_TIDY_CHARS_RATIO = 0.85
+
+
 def tidy_passes_quality_gate(*, raw: str, tidy: str) -> bool:
     raw_text = str(raw or "").strip()
     tidy_text = str(tidy or "").strip()
     if not raw_text or not tidy_text:
+        return False
+    if len(tidy_text) < len(raw_text) * _MIN_TIDY_CHARS_RATIO:
         return False
     if _EM_DASH in tidy_text:
         return False

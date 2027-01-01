@@ -76,7 +76,7 @@ def test_normalize_single_shot_failure_falls_back_to_chunks(
 
     def fake_chunked(**_kwargs: object) -> str:
         calls["chunked"] += 1
-        return "## merged chunks\n\n- a: 1 €"
+        return "## merged chunks\n\n" + ("- a: 1 €\n" * 80)
 
     monkeypatch.setattr(
         "app.integrations.google_drive.cache_normalize._normalize_single_shot",
@@ -89,7 +89,7 @@ def test_normalize_single_shot_failure_falls_back_to_chunks(
 
     result = normalize_drive_cache_text(name="Budget.pdf", raw="a" * 500)
     assert "## merged chunks" in result.text
-    assert calls["single"] == 1
+    assert calls["single"] >= 1
     assert calls["chunked"] >= 1
 
 

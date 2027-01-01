@@ -179,11 +179,52 @@ def finish_cache_normalization(
     return updated
 
 
+_MIN_CACHE_CONTENT_RATIO = 0.85
+
+
+def _prefer_raw_cache_text(*, meta: DriveCacheMeta, content: str, raw: str) -> str:
+    normalized = content.strip()
+    extracted = raw.strip()
+    if not extracted:
+        return content
+    if not normalized or len(extracted) <= len(normalized):
+        return content
+    ratio = len(normalized) / len(extracted)
+    if meta.normalization_applied and ratio < _MIN_CACHE_CONTENT_RATIO:
+        return raw
+    return content
+
+
 def load_cache_text() -> tuple[str, str, bool]:
     meta = load_cache_meta()
     root = _cache_root()
     content = (root / _CONTENT_FILE).read_text(encoding="utf-8")
-    return meta.name, content, meta.truncated
+    raw = load_cache_raw_text()
+    resolved = _prefer_raw_cache_text(meta=meta, content=content, raw=raw)
+    if (
+        resolved != content
+        and meta.normalization_applied
+        and len(raw.strip()) > len(content.strip())
+    ):
+        content_path = root / _CONTENT_FILE
+        content_path.write_text(resolved, encoding="utf-8")
+        if meta.normalization_applied:
+            healed = DriveCacheMeta(
+                file_id=meta.file_id,
+                name=meta.name,
+                mime_type=meta.mime_type,
+                cached_at=meta.cached_at,
+                truncated=meta.truncated,
+                size=meta.size,
+                normalization_applied=False,
+                normalization_pending=False,
+                normalization_error=(
+                    "Reverted to full extract because the tidy layer dropped too much text."
+                ),
+                normalization_method="reverted_to_raw",
+            )
+            (root / _META_FILE).write_text(json.dumps(asdict(healed), indent=2), encoding="utf-8")
+    return meta.name, resolved, meta.truncated
 
 
 def load_cache_raw_text() -> str:
