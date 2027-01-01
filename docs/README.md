@@ -182,10 +182,10 @@ Read-only Drive integration for the nano-ui Drive view. Bookmarks stay in browse
 | `GET /api/drive/files/{file_id}` | JSON: `id`, `name`, `mime_type`, `size` |
 | `GET /api/drive/files/{file_id}/content` | `text/plain`; headers `X-File-Name`, `X-Content-Truncated=true` when clipped |
 | `GET /api/drive/library` | JSON `{ files: [{ id, name, mime_type, modified_time }], next_page_token? }` (Google Docs/Sheets/Slides, PDF, Office uploads `.docx`/`.xlsx`/`.pptx`, text-like uploads in the **Nano** folder; omits blank/untitled placeholders such as “nimetön asiakirja”) |
-| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size? }` or **404** if empty |
+| `GET /api/drive/cache` | JSON `{ file_id, name, mime_type, cached_at, truncated, size?, normalization_applied, normalization_pending }` or **404** if empty |
 | `GET /api/drive/cache/content` | `text/plain` cached body for Q&A (after LLM tidy when applied); headers `X-File-Name`, `X-Char-Count`, `X-Content-Truncated` when clipped; **404** if empty |
 | `GET /api/drive/cache/raw-content` | `text/plain` extracted text before LLM tidy (`content.raw.txt` on Pi); header `X-Cache-Layer: raw`; **404** if empty |
-| `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache) |
+| `PUT /api/drive/cache` | JSON body `{ file_id }` (URL ok); downloads text to `data/drive_context/` (replaces prior cache). Returns quickly with raw extract in cache; LLM tidy runs in the background when enabled (`normalization_pending: true` until finished). |
 | `DELETE /api/drive/cache` | Clear cached file (**204**) |
 | `POST /api/drive/ask` | JSON `{ question }` uses cache, or `{ file_url?, question }` for live read |
 
@@ -228,6 +228,7 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
 | `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `true` | Run one LLM tidy pass when caching a file (`PUT /api/drive/cache`) |
+| `GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND` | `true` | Run LLM tidy on a background thread after `PUT` (avoids Cloudflare **524** timeouts on Pages) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_SINGLE_SHOT_CHARS` | `6000` | Max length for one tidy LLM call (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_CHUNK_CHARS` | `3000` | Max characters per tidy map step (ceiling) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_MAX_CHUNKS` | `32` | Max tidy map steps |

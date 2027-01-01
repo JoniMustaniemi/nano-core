@@ -5,8 +5,10 @@ import pytest
 from app.config import get_settings
 from app.integrations.google_drive.context_store import (
     DriveCacheMissingError,
+    DriveCacheStaleError,
     cache_exists,
     clear_cache,
+    finish_cache_normalization,
     load_cache_meta,
     load_cache_text,
     replace_cache,
@@ -65,6 +67,53 @@ def test_replace_clears_previous_cache(isolated_drive_cache) -> None:
 def test_load_cache_missing_raises(isolated_drive_cache) -> None:
     with pytest.raises(DriveCacheMissingError):
         load_cache_meta()
+
+
+def test_finish_cache_normalization_updates_content(isolated_drive_cache) -> None:
+    meta = replace_cache(
+        file_id="abc1234567890",
+        name="Budget.pdf",
+        mime_type="application/pdf",
+        content="raw",
+        truncated=False,
+        raw_content="raw",
+        normalization_pending=True,
+    )
+    updated = finish_cache_normalization(
+        file_id=meta.file_id,
+        cached_at=meta.cached_at,
+        content="## Tidy",
+        normalization_applied=True,
+    )
+    assert updated.normalization_pending is False
+    assert updated.normalization_applied is True
+    _, content, _ = load_cache_text()
+    assert content == "## Tidy"
+
+
+def test_finish_cache_normalization_stale_after_replace(isolated_drive_cache) -> None:
+    meta = replace_cache(
+        file_id="abc1234567890",
+        name="First",
+        mime_type="text/plain",
+        content="raw",
+        truncated=False,
+        normalization_pending=True,
+    )
+    replace_cache(
+        file_id="other123456789",
+        name="Other",
+        mime_type="text/plain",
+        content="other",
+        truncated=False,
+    )
+    with pytest.raises(DriveCacheStaleError):
+        finish_cache_normalization(
+            file_id=meta.file_id,
+            cached_at=meta.cached_at,
+            content="## Tidy",
+            normalization_applied=True,
+        )
 
 
 def test_clear_cache_idempotent(isolated_drive_cache) -> None:

@@ -28,6 +28,11 @@ class DriveCacheMeta:
     truncated: bool
     size: int | None = None
     normalization_applied: bool = False
+    normalization_pending: bool = False
+
+
+class DriveCacheStaleError(RuntimeError):
+    """Raised when a background update no longer matches the active cache generation."""
 
 
 def _cache_root() -> Path:
@@ -58,6 +63,7 @@ def replace_cache(
     size: int | None = None,
     raw_content: str | None = None,
     normalization_applied: bool = False,
+    normalization_pending: bool = False,
 ) -> DriveCacheMeta:
     """
     Replace the singleton Drive text cache on disk (write new files, then swap).
@@ -73,6 +79,7 @@ def replace_cache(
         truncated=truncated,
         size=size,
         normalization_applied=normalization_applied,
+        normalization_pending=normalization_pending,
     )
 
     content_new = root / _CONTENT_NEW
@@ -110,7 +117,46 @@ def load_cache_meta() -> DriveCacheMeta:
         truncated=bool(data["truncated"]),
         size=int(data["size"]) if data.get("size") is not None else None,
         normalization_applied=bool(data.get("normalization_applied", False)),
+        normalization_pending=bool(data.get("normalization_pending", False)),
     )
+
+
+def finish_cache_normalization(
+    *,
+    file_id: str,
+    cached_at: str,
+    content: str,
+    normalization_applied: bool,
+) -> DriveCacheMeta:
+    """
+    Apply LLM-normalized text when it still matches the cache generation from PUT.
+    """
+    meta = load_cache_meta()
+    if meta.file_id != file_id or meta.cached_at != cached_at:
+        raise DriveCacheStaleError("Drive cache was replaced before normalization finished.")
+
+    root = _cache_root()
+    updated = DriveCacheMeta(
+        file_id=meta.file_id,
+        name=meta.name,
+        mime_type=meta.mime_type,
+        cached_at=meta.cached_at,
+        truncated=meta.truncated,
+        size=meta.size,
+        normalization_applied=normalization_applied,
+        normalization_pending=False,
+    )
+    content_new = root / _CONTENT_NEW
+    meta_new = root / _META_NEW
+    content_new.write_text(content, encoding="utf-8")
+    meta_new.write_text(json.dumps(asdict(updated), indent=2), encoding="utf-8")
+    final_content = root / _CONTENT_FILE
+    final_meta = root / _META_FILE
+    final_content.unlink(missing_ok=True)
+    final_meta.unlink(missing_ok=True)
+    content_new.replace(final_content)
+    meta_new.replace(final_meta)
+    return updated
 
 
 def load_cache_text() -> tuple[str, str, bool]:

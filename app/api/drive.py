@@ -16,7 +16,7 @@ from app.integrations.google_drive import (
     parse_drive_file_id,
     read_file_content,
 )
-from app.integrations.google_drive.cache_normalize import normalize_drive_cache_text
+from app.integrations.google_drive.cache_jobs import schedule_drive_cache_normalization
 from app.integrations.google_drive.client import MIME_PDF
 from app.integrations.google_drive.context_store import (
     DriveCacheMeta,
@@ -77,6 +77,7 @@ class DriveCacheResponse(BaseModel):
     truncated: bool
     size: int | None = None
     normalization_applied: bool = False
+    normalization_pending: bool = False
     text_export: DriveTextExportInfo | None = None
 
 
@@ -102,6 +103,7 @@ def _cache_response(
         truncated=meta.truncated,
         size=meta.size,
         normalization_applied=meta.normalization_applied,
+        normalization_pending=meta.normalization_pending,
         text_export=text_export,
     )
 
@@ -241,15 +243,9 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         raise drive_error_to_http(exc) from exc
 
     raw_content = content
-    cache_content = raw_content
-    normalization_applied = False
-    if get_settings().google_drive_cache_normalize_enabled:
-        try:
-            cache_content = normalize_drive_cache_text(name=name, raw=raw_content)
-            normalization_applied = True
-        except DriveAskLlmError:
-            cache_content = raw_content
-            normalization_applied = False
+    settings = get_settings()
+    normalize_enabled = settings.google_drive_cache_normalize_enabled
+    normalization_pending = normalize_enabled
 
     size_raw = metadata.get("size")
     size = int(size_raw) if isinstance(size_raw, int) else None
@@ -257,14 +253,23 @@ def put_drive_cache(request: DriveCachePutRequest) -> DriveCacheResponse:
         file_id=str(metadata.get("id") or file_id),
         name=name,
         mime_type=mime_type,
-        content=cache_content,
+        content=raw_content,
         truncated=truncated,
         size=size,
         raw_content=raw_content,
-        normalization_applied=normalization_applied,
+        normalization_applied=False,
+        normalization_pending=normalization_pending,
     )
 
-    return _cache_response(meta, text_export=None)
+    if normalize_enabled:
+        schedule_drive_cache_normalization(
+            file_id=meta.file_id,
+            cached_at=meta.cached_at,
+            name=name,
+            raw_content=raw_content,
+        )
+
+    return _cache_response(load_cache_meta(), text_export=None)
 
 
 @router.delete("/cache", status_code=204)

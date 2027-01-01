@@ -1,0 +1,65 @@
+from __future__ import annotations
+
+import threading
+
+from app.assistant.flows.drive_ask import DriveAskLlmError
+from app.config import get_settings
+from app.integrations.google_drive.cache_normalize import normalize_drive_cache_text
+from app.integrations.google_drive.context_store import (
+    DriveCacheStaleError,
+    finish_cache_normalization,
+)
+from app.runtime.background import run_background
+
+_normalize_lock = threading.Lock()
+
+
+def schedule_drive_cache_normalization(
+    *,
+    file_id: str,
+    cached_at: str,
+    name: str,
+    raw_content: str,
+) -> None:
+    settings = get_settings()
+    if not settings.google_drive_cache_normalize_enabled:
+        return
+
+    def _job() -> None:
+        with _normalize_lock:
+            _run_normalize(
+                file_id=file_id,
+                cached_at=cached_at,
+                name=name,
+                raw_content=raw_content,
+            )
+
+    if settings.google_drive_cache_normalize_background:
+        run_background(_job, label="drive-cache-normalize")
+        return
+    _job()
+
+
+def _run_normalize(
+    *,
+    file_id: str,
+    cached_at: str,
+    name: str,
+    raw_content: str,
+) -> None:
+    try:
+        cache_content = normalize_drive_cache_text(name=name, raw=raw_content)
+        normalization_applied = True
+    except DriveAskLlmError:
+        cache_content = raw_content
+        normalization_applied = False
+
+    try:
+        finish_cache_normalization(
+            file_id=file_id,
+            cached_at=cached_at,
+            content=cache_content,
+            normalization_applied=normalization_applied,
+        )
+    except DriveCacheStaleError:
+        return
