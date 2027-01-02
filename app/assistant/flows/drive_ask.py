@@ -23,7 +23,7 @@ from app.assistant.prompts import (
     DRIVE_ASK_SUMMARY_PROMPT,
     DRIVE_ASK_UNCERTAIN_PROMPT,
 )
-from app.config import get_settings
+from app.config import drive_ask_grounding_enabled, get_settings
 from app.integrations.google_drive import format_file_content, read_file_content
 from app.integrations.google_drive.chunking import iter_text_chunks
 from app.integrations.google_drive.content_outline import outline_hints_for_focus
@@ -349,10 +349,11 @@ def _post_process_answer(
                 result = refreshed
 
     settings = get_settings()
+    grounding_on = drive_ask_grounding_enabled(settings)
     grounding_failed = False
     material_for_checks = source_material.strip() or corpus
     if (
-        settings.google_drive_ask_grounding
+        grounding_on
         and material_for_checks
         and not _is_drive_no_answer_text(result)
         and not _is_none_note(result)
@@ -393,12 +394,12 @@ def _post_process_answer(
             answer=result,
             file_name=file_name,
             source_material=source_material,
-            grounding_enabled=settings.google_drive_ask_grounding,
+            grounding_enabled=grounding_on,
         )
         grounding_failed = grounding_failed or polish_grounding_failed
 
     if (
-        settings.google_drive_ask_grounding
+        grounding_on
         and material_for_checks
         and not grounding_failed
         and not _is_drive_no_answer_text(result)

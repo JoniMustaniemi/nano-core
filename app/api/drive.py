@@ -425,7 +425,7 @@ def ask_drive_file(
             logger.exception("POST /api/drive/ask failed")
             raise HTTPException(
                 status_code=503,
-                detail=str(exc) or drive_user_text("llm_failure"),
+                detail=drive_user_text("llm_failure"),
             ) from exc
         response.status_code = 202
         return DriveAskStatusResponse(
@@ -446,7 +446,7 @@ def ask_drive_file(
         logger.exception("POST /api/drive/ask (sync) failed")
         raise HTTPException(
             status_code=503,
-            detail=str(exc) or drive_user_text("llm_failure"),
+            detail=drive_user_text("llm_failure"),
         ) from exc
 
     return ChatResponse(content=content, speak=False)

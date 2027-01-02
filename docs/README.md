@@ -36,6 +36,7 @@ For config paths, context sizing, and remote providers, see [LLM routing](#llm-r
 1. Set `API_KEY` and `CORS_ALLOWED_ORIGINS` on the Pi.
 2. Expose the API via Tailscale Funnel, Cloudflare Tunnel, or port forwarding.
 3. Deploy **nano-ui** and enter the Pi URL + API key in connection settings.
+4. After `git pull` in nano-core on the Pi, **restart** the `nano-core` service (full process restart, not a hot reload). Confirm `GET /api/health` `version` matches `pyproject.toml` before testing Drive ask.
 
 All processing happens on the Pi. The UI displays state from `GET /api/events` (SSE) and sends commands via REST.
 

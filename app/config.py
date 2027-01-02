@@ -117,3 +117,9 @@ def get_settings() -> Settings:
         Settings result.
     """
     return Settings()
+
+
+def drive_ask_grounding_enabled(settings: Settings | None = None) -> bool:
+    """Whether Drive ask runs source-grounding checks (safe default if setting missing on old deploys)."""
+    target = settings or get_settings()
+    return bool(getattr(target, "google_drive_ask_grounding", True))

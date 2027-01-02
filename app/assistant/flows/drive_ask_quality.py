@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
-from app.config import get_settings
+from app.config import drive_ask_grounding_enabled
 from app.integrations.google_drive.question_intent import is_drive_summary_question
 from app.integrations.google_drive.relevant_excerpt import document_anchored_topics
 
@@ -153,7 +153,7 @@ def answer_fails_deterministic_grounding(
     extra_terms: Sequence[str] = (),
 ) -> bool:
     del question, extra_terms  # reserved for future heuristics; URLs are the hard guard today
-    if not get_settings().google_drive_ask_grounding:
+    if not drive_ask_grounding_enabled():
         return False
     stripped = answer.strip()
     material = source_material.strip()

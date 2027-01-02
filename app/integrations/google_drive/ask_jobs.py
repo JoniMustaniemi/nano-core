@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 from app.assistant.flows.drive_ask import DriveAskLlmError
@@ -12,8 +13,10 @@ from app.integrations.google_drive.ask_job_store import (
     start_drive_ask_job,
 )
 from app.integrations.google_drive.context_store import DriveCacheMissingError
-from app.integrations.google_drive.user_copy import drive_http_detail
+from app.integrations.google_drive.user_copy import drive_http_detail, drive_user_text
 from app.runtime.background import run_background
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "DriveAskJobSnapshot",
@@ -54,11 +57,12 @@ def schedule_drive_cached_ask(
                 status="error",
                 detail=drive_http_detail(exc),
             )
-        except Exception as exc:
+        except Exception:
+            logger.exception("Drive ask background job failed")
             finish_drive_ask_job(
                 generation=generation,
                 status="error",
-                detail=str(exc) or "Drive ask failed.",
+                detail=drive_user_text("llm_failure"),
             )
 
     settings = get_settings()
