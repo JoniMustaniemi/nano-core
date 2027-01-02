@@ -8,6 +8,7 @@ from app.assistant.flows.drive_ask_align import (
     polish_drive_answer_alignment,
 )
 from app.assistant.flows.drive_ask_quality import (
+    answer_fails_deterministic_grounding,
     answer_uses_outside_knowledge,
     clean_drive_answer_surface,
     summary_answer_needs_retry,
@@ -44,6 +45,7 @@ from app.integrations.google_drive.relevant_excerpt import (
     document_anchored_topics,
     excerpt_covers_document_topics,
     keyword_search_excerpt,
+    score_text_for_question,
     select_relevant_chunks,
 )
 from app.integrations.google_drive.retrieval_terms import prioritize_retrieval_terms
@@ -60,6 +62,8 @@ _SUMMARY_TRUNCATION_NOTE = (
     "Note: the answer must state that only partial file content was available."
 )
 _REDUCE_BATCH_SIZE = 4
+_KEYWORD_FOCUS_NOTE_PREFIX = "Keyword-focused file excerpt:"
+_CHUNK_NOTE_MIN_SCORE = 2
 
 
 class DriveAskLlmError(RuntimeError):
@@ -133,7 +137,14 @@ def _drive_uncertain_reply(
     return content
 
 
-def _needs_uncertain_reply(question: str, answer: str) -> bool:
+def _needs_uncertain_reply(
+    question: str,
+    answer: str,
+    *,
+    force_uncertain: bool = False,
+) -> bool:
+    if force_uncertain:
+        return True
     stripped = answer.strip()
     if not stripped:
         return True
@@ -150,8 +161,9 @@ def _coerce_file_only_answer(
     answer: str,
     *,
     file_name: str | None = None,
+    force_uncertain: bool = False,
 ) -> str:
-    if _needs_uncertain_reply(question, answer):
+    if _needs_uncertain_reply(question, answer, force_uncertain=force_uncertain):
         return _drive_uncertain_reply(client, question=question, file_name=file_name)
     return answer.strip()
 
@@ -184,6 +196,49 @@ def _completion_options(kind: DriveQuestionKind) -> tuple[int | None, float | No
     if kind == "narrow":
         return None, settings.google_drive_ask_factual_temperature
     return None, None
+
+
+def _chunk_reduce_temperature(kind: DriveQuestionKind) -> float | None:
+    """Factual map-reduce steps use temperature 0.0; summaries keep model defaults."""
+    if kind == "summary":
+        return _completion_options(kind)[1]
+    return 0.0
+
+
+def _filter_chunk_notes(
+    notes: list[str],
+    *,
+    lookup_question: str,
+    content: str,
+    extra_terms: tuple[str, ...] = (),
+) -> list[str]:
+    """Drop map notes that neither match question anchors nor score as relevant."""
+    anchors = document_anchored_topics(
+        lookup_question,
+        content,
+        extra_terms=extra_terms,
+    )
+    kept: list[str] = []
+    for note in notes:
+        stripped = note.strip()
+        if not stripped:
+            continue
+        if stripped.startswith(_KEYWORD_FOCUS_NOTE_PREFIX):
+            kept.append(stripped)
+            continue
+        lowered = stripped.lower()
+        if anchors and any(token.lower() in lowered for token in anchors):
+            kept.append(stripped)
+            continue
+        score = score_text_for_question(
+            stripped,
+            lookup_question,
+            content=content,
+            extra_terms=extra_terms,
+        )
+        if score >= _CHUNK_NOTE_MIN_SCORE:
+            kept.append(stripped)
+    return kept
 
 
 def _user_message_suffix(*, truncated: bool, kind: DriveQuestionKind) -> str:
@@ -293,24 +348,76 @@ def _post_process_answer(
             if refreshed and not drive_answer_is_unusable(refreshed):
                 result = refreshed
 
+    settings = get_settings()
+    grounding_failed = False
+    material_for_checks = source_material.strip() or corpus
+    if (
+        settings.google_drive_ask_grounding
+        and material_for_checks
+        and not _is_drive_no_answer_text(result)
+        and not _is_none_note(result)
+        and answer_fails_deterministic_grounding(
+            result,
+            material_for_checks,
+            question,
+            extra_terms=retrieval_terms,
+        )
+    ):
+        regen_material = material_for_checks[:12_000]
+        refreshed = clean_drive_answer_surface(
+            answer_from_source_material(
+                client,
+                question=question,
+                file_name=file_name,
+                source_material=regen_material,
+            )
+        )
+        if refreshed and not drive_answer_is_unusable(refreshed):
+            result = refreshed
+        elif answer_fails_deterministic_grounding(
+            result,
+            material_for_checks,
+            question,
+            extra_terms=retrieval_terms,
+        ):
+            grounding_failed = True
+
     if (
         source_material.strip()
         and not _is_drive_no_answer_text(result)
         and not _is_none_note(result)
     ):
-        result = polish_drive_answer_alignment(
+        result, polish_grounding_failed = polish_drive_answer_alignment(
             client,
             question=question,
             answer=result,
             file_name=file_name,
             source_material=source_material,
+            grounding_enabled=settings.google_drive_ask_grounding,
         )
+        grounding_failed = grounding_failed or polish_grounding_failed
+
+    if (
+        settings.google_drive_ask_grounding
+        and material_for_checks
+        and not grounding_failed
+        and not _is_drive_no_answer_text(result)
+        and not _is_none_note(result)
+        and answer_fails_deterministic_grounding(
+            result,
+            material_for_checks,
+            question,
+            extra_terms=retrieval_terms,
+        )
+    ):
+        grounding_failed = True
 
     return _coerce_file_only_answer(
         client,
         question,
         result,
         file_name=file_name,
+        force_uncertain=grounding_failed,
     )
 
 
@@ -604,7 +711,8 @@ def _answer_chunked(
     client = get_llm_client()
     notes: list[str] = []
     chunk_prompt = _chunk_system_prompt(kind)
-    max_tokens, temperature = _completion_options(kind)
+    max_tokens, _temperature = _completion_options(kind)
+    temperature = _chunk_reduce_temperature(kind)
     question_block = _drive_question_block(
         question,
         intent_summary,
@@ -630,6 +738,13 @@ def _answer_chunked(
         if not _is_none_note(note):
             notes.append(note.strip())
 
+    notes = _filter_chunk_notes(
+        notes,
+        lookup_question=lookup_question,
+        content=content,
+        extra_terms=retrieval_terms,
+    )
+
     if not notes:
         return _drive_uncertain_reply(client, question=question, file_name=name)
 
@@ -644,7 +759,7 @@ def _answer_chunked(
         content,
         extra_terms=retrieval_terms,
     ):
-        notes.insert(0, f"Keyword-focused file excerpt:\n{focus_excerpt}")
+        notes.insert(0, f"{_KEYWORD_FOCUS_NOTE_PREFIX}\n{focus_excerpt}")
 
     answer, messages = _reduce_ask_notes(
         client,

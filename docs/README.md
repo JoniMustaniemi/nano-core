@@ -227,7 +227,8 @@ Preview failure does not block chat; the UI may still `POST /api/chat`.
 | `ASK_MAX_CHUNKS` | `24` | Cap map steps |
 | `GOOGLE_DRIVE_LOCALE` | `fi` | Language for Drive API `detail` and fallbacks (`en` for English) |
 | `GOOGLE_DRIVE_ASK_SUMMARY_MAX_TOKENS` | `768` | Min token budget for overview/summary Drive questions |
-| `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions |
+| `GOOGLE_DRIVE_ASK_FACTUAL_TEMPERATURE` | `0.25` | LLM temperature for narrow/count Drive questions (single-shot narrow); map-reduce chunk/reduce uses `0.0` for non-summary asks |
+| `GOOGLE_DRIVE_ASK_GROUNDING` | `true` | Source grounding: filter irrelevant chunk notes, URL/salience guards, alignment judge checks claims against file text |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_ENABLED` | `false` | Legacy: LLM tidy on cache (not scheduled by `PUT` in current builds) |
 | `GOOGLE_DRIVE_CACHE_NORMALIZE_BACKGROUND` | `false` | Legacy: background tidy thread after `PUT` |
 | `GOOGLE_DRIVE_ASK_BACKGROUND` | `true` | Run cached Drive Q&A on a background thread after `POST` (avoids **524** on chunked asks via Pages) |
@@ -240,7 +241,7 @@ On cache, extracted text is saved as `content.raw.txt` and `content.txt` for Q&A
 
 **Supported file types (text for Q&A):** Google Docs/Sheets/Slides (export), uploaded PDF (`pypdf`), Office Open XML (`.docx` / `.xlsx` / `.pptx`), and text-like files (including XML/JSON when Drive labels them or the extension is known). Mislabeled `application/octet-stream` uploads are routed by file extension. Reading any shared file does not require the **Nano** folder. PDF text is cached on the Pi only (`PUT /api/drive/cache`); legacy Drive `.txt` sidecars are not created. The library list hides `.txt` files that match a PDF sidecar name when the PDF is in the same page. `POST /api/drive/files/{id}/export-txt` returns **410 Gone**.
 
-Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and an optional length retry for overview questions. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature. Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
+Drive ask classifies questions (summary vs narrow vs default) and adjusts prompts, temperature, and an optional length retry for overview questions. **Summary** questions (e.g. *mitä tämä sisältää*, *yhteenveto*) get multi-sentence prompts and a length retry. **Narrow/count** questions (e.g. *kuinka monta*) use lower temperature on single-shot calls. Cached answers also run **source grounding** when `GOOGLE_DRIVE_ASK_GROUNDING` is true: low-relevance map notes are dropped before reduce, answers with URLs or other markers not in the excerpt are regenerated or rewritten once, and the alignment judge must confirm claims against the provided file text (otherwise Nano returns an uncertain reply instead of a confident wrong answer). Verify cache on the Pi: `GET /api/drive/cache` should show a real `name`, `truncated: false` when possible, and non-empty text under `GOOGLE_DRIVE_CACHE_DIR`.
 
 **Smoke (cached ask):** after `PUT /api/drive/cache`, `POST /api/drive/ask` with `{"question":"…"}` should return **202** within a few seconds (not hang until Cloudflare **524**). Poll `GET /api/drive/ask?job_id=<from body>` until `status` is `ready` or `error` with a `detail` string. `GET /api/health` `version` should match the deployed `pyproject.toml` patch version.
 

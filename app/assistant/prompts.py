@@ -278,6 +278,7 @@ DRIVE_ASK_SUMMARY_PROMPT = _section(_DRIVE_ASK_SUMMARY)
 _DRIVE_ASK_CHUNK = _section(
     "You read one excerpt from a larger file.",
     "Extract short bullet facts from this excerpt only that help answer the user's question.",
+    "If this excerpt is about a different topic than the question, reply with exactly: NONE",
     "Use the same language as the user's question.",
     "If nothing in this excerpt helps, reply with exactly: NONE",
     "Do not invent facts beyond the excerpt.",
@@ -300,6 +301,9 @@ _DRIVE_ASK_REDUCE = _section(
     "You answer the user's question using only the collected notes below.",
     "Answer in the same language as the user's question.",
     "The notes are excerpts from one file; never add general world knowledge not supported by the notes.",
+    "Ignore notes that do not relate to the question's topic.",
+    "For how-to answers, include only steps explicitly supported by the notes; do not combine mechanics from different sections.",
+    "Do not include URLs unless they appear verbatim in the notes.",
     "If the notes do not contain the answer, reply with exactly: NONE",
     "If the notes say the file was partial or truncated, mention that the answer may be incomplete.",
     "Do not invent facts beyond the notes.",
@@ -340,13 +344,19 @@ DRIVE_ASK_UNCERTAIN_PROMPT = _section(_DRIVE_ASK_UNCERTAIN)
 
 _DRIVE_ASK_ANSWER_ALIGNMENT = _section(
     "Judge whether the candidate answer directly addresses the user's question about a file.",
+    "When file source material is provided, also judge whether every substantive claim in the answer "
+    "(steps, requirements, numbers, URLs, named mechanics) is supported by that source text.",
     "Aligned means the answer is about what the user asked, not a different topic from the file.",
     "Misaligned examples: discussing unrelated menus or sections, answering a different question, "
     "or pivoting to unrelated file content while ignoring what was asked.",
+    "Misgrounded examples: swapping related concepts not stated that way in the source; "
+    "invented steps; URLs or product names absent from the source.",
     "An answer that clearly states the available file text does not cover the requested topic is "
-    "aligned when it responds to that specific question.",
-    'Return JSON only: {"answers_question": true|false, "problems": ["..."]}.',
-    "Use an empty problems list when answers_question is true.",
+    "aligned and grounded when it responds to that specific question without adding outside facts.",
+    'Return JSON only: {"answers_question": true|false, "grounded_in_source": true|false, '
+    '"problems": ["..."], "unsupported_claims": ["..."]}.',
+    "Use empty problems and unsupported_claims when both booleans are true.",
+    "When grounded_in_source is false, list specific unsupported_claims.",
 )
 
 DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT = _section(_DRIVE_ASK_ANSWER_ALIGNMENT)

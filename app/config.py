@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     google_drive_ask_summary_max_tokens: int = Field(default=768, ge=256)
     google_drive_ask_factual_temperature: float = Field(default=0.25, ge=0.0, le=1.0)
     google_drive_ask_question_focus: bool = True
+    google_drive_ask_grounding: bool = True
     google_drive_cache_normalize_enabled: bool = False
     google_drive_cache_normalize_background: bool = False
     google_drive_ask_background: bool = True

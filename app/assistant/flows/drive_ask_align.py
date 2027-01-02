@@ -26,36 +26,58 @@ def _parse_alignment_payload(raw: str) -> dict[str, object] | None:
     return payload if isinstance(payload, dict) else None
 
 
+def _alignment_problems_from_payload(payload: dict[str, object]) -> list[str]:
+    problems: list[str] = []
+    raw_problems = payload.get("problems", [])
+    if isinstance(raw_problems, list):
+        problems.extend(str(problem).strip() for problem in raw_problems if str(problem).strip())
+    unsupported = payload.get("unsupported_claims", [])
+    if isinstance(unsupported, list):
+        for claim in unsupported:
+            text = str(claim).strip()
+            if text:
+                problems.append(f"Unsupported claim: {text}")
+    if not problems:
+        return ["The answer does not address the user's question or source material."]
+    return problems
+
+
 def judge_drive_answer_alignment(
     client: LLMClient,
     question: str,
     answer: str,
+    *,
+    source_material: str = "",
+    grounding_enabled: bool = True,
 ) -> list[str]:
     q = question.strip()
     content = answer.strip()
     if not q or not content:
         return []
+    material = source_material.strip()[:_SOURCE_CONTEXT_MAX_CHARS]
+    source_block = (
+        f"\n\nFile source material:\n{material}" if material and grounding_enabled else ""
+    )
     messages = [
         {"role": "system", "content": DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT},
         {
             "role": "user",
-            "content": f"User question:\n{q}\n\nCandidate answer:\n{content}",
+            "content": f"User question:\n{q}\n\nCandidate answer:\n{content}{source_block}",
         },
     ]
     try:
-        raw = client.complete(messages=messages, max_tokens=220, temperature=0.0).strip()
+        raw = client.complete(messages=messages, max_tokens=280, temperature=0.0).strip()
     except Exception:
         return []
     payload = _parse_alignment_payload(raw)
     if payload is None or "answers_question" not in payload:
         return []
-    if payload.get("answers_question") is True:
+    answers_question = payload.get("answers_question") is True
+    check_grounding = grounding_enabled and bool(material)
+    grounded_ok = payload.get("grounded_in_source") is True if check_grounding else True
+    if answers_question and grounded_ok:
         return []
-    problems = payload.get("problems", [])
-    if not isinstance(problems, list):
-        return ["The answer does not address the user's question."]
-    cleaned = [str(problem).strip() for problem in problems if str(problem).strip()]
-    return cleaned or ["The answer does not address the user's question."]
+    return _alignment_problems_from_payload(payload)
 
 
 def _line_is_none_marker(line: str) -> bool:
@@ -183,20 +205,29 @@ def polish_drive_answer_alignment(
     answer: str,
     file_name: str | None = None,
     source_material: str = "",
-) -> str:
+    grounding_enabled: bool = True,
+) -> tuple[str, bool]:
     """
-    Ask the model whether the answer addresses the question; rewrite once if not.
+    Ask the model whether the answer addresses the question and source; rewrite once if not.
+
+    Returns (answer, grounding_failed) where grounding_failed means the reply should not ship as fact.
     """
     stripped = answer.strip()
     if not stripped:
-        return answer
-    problems = judge_drive_answer_alignment(client, question, stripped)
-    if not problems:
-        return stripped
+        return answer, False
     material = source_material.strip()
     if not material:
-        return stripped
-    return rewrite_drive_answer_alignment(
+        return stripped, False
+    problems = judge_drive_answer_alignment(
+        client,
+        question,
+        stripped,
+        source_material=material,
+        grounding_enabled=grounding_enabled,
+    )
+    if not problems:
+        return stripped, False
+    fixed = rewrite_drive_answer_alignment(
         client,
         question=question,
         answer=stripped,
@@ -204,3 +235,32 @@ def polish_drive_answer_alignment(
         file_name=file_name,
         source_material=material,
     )
+    if drive_answer_is_unusable(fixed):
+        return stripped, True
+    recheck = judge_drive_answer_alignment(
+        client,
+        question,
+        fixed,
+        source_material=material,
+        grounding_enabled=grounding_enabled,
+    )
+    if recheck:
+        refreshed = answer_from_source_material(
+            client,
+            question=question,
+            file_name=file_name,
+            source_material=material,
+        )
+        if refreshed and not drive_answer_is_unusable(refreshed):
+            second = judge_drive_answer_alignment(
+                client,
+                question,
+                refreshed,
+                source_material=material,
+                grounding_enabled=grounding_enabled,
+            )
+            if second:
+                return refreshed, True
+            return refreshed, False
+        return fixed, True
+    return fixed, False

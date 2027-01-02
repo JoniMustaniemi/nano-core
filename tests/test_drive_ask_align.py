@@ -20,20 +20,29 @@ class _AlignClient:
         return self._responses.pop(0)
 
 
+_ALIGN_OK = {
+    "answers_question": True,
+    "grounded_in_source": True,
+    "problems": [],
+    "unsupported_claims": [],
+}
+
+
 def test_polish_skips_when_alignment_passes() -> None:
     client = _AlignClient(
         [
-            json.dumps({"answers_question": True, "problems": []}),
+            json.dumps(_ALIGN_OK),
         ]
     )
     draft = "Sneaking uses the eye reticle: open means visible, closed means hidden."
-    result = polish_drive_answer_alignment(
+    result, grounding_failed = polish_drive_answer_alignment(
         client,
         question="explain how sneaking works",
         answer=draft,
         source_material="SNEAKING: Sneak Reticle eye icon...",
     )
     assert result == draft
+    assert not grounding_failed
     assert client.calls == 1
 
 
@@ -45,17 +54,18 @@ def test_polish_rewrites_when_misaligned() -> None:
         }
     )
     fixed = "Sneaking is shown by the eye reticle closing when you are hidden."
-    client = _AlignClient([judge, fixed])
+    client = _AlignClient([judge, fixed, json.dumps(_ALIGN_OK)])
     draft = "The Items and Magic menus let you set favorites."
     material = "SNEAKING\nThe Sneak Reticle shows whether you are hidden."
-    result = polish_drive_answer_alignment(
+    result, grounding_failed = polish_drive_answer_alignment(
         client,
         question="explain how sneaking works",
         answer=draft,
         source_material=material,
     )
     assert result == fixed
-    assert client.calls == 2
+    assert not grounding_failed
+    assert client.calls == 3
 
 
 def test_judge_drive_answer_alignment_invalid_json_returns_no_problems() -> None:
@@ -84,13 +94,14 @@ def test_polish_replaces_none_meta_fix_with_source_answer() -> None:
         "Define favorites in Items and Magic menus by pressing Y on a selection. "
         "Pull up favorites with M or Q while playing."
     )
-    client = _AlignClient([judge, bad_fix, refreshed])
+    client = _AlignClient([judge, bad_fix, refreshed, json.dumps(_ALIGN_OK)])
     draft = "The Items menu has many categories unrelated to favorites."
-    result = polish_drive_answer_alignment(
+    result, grounding_failed = polish_drive_answer_alignment(
         client,
         question="explain how favorites work",
         answer=draft,
         source_material=material,
     )
     assert result == refreshed
-    assert client.calls == 3
+    assert not grounding_failed
+    assert client.calls == 4

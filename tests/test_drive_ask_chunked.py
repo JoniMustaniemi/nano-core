@@ -10,12 +10,15 @@ from app.assistant.flows.drive_ask import (
 )
 from app.assistant.prompts import (
     DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT,
+    DRIVE_ASK_CHUNK_PROMPT,
+    DRIVE_ASK_NARROW_PROMPT,
+    DRIVE_ASK_PROMPT,
     DRIVE_ASK_UNCERTAIN_PROMPT,
 )
 from app.config import get_settings
 from app.llm.providers.shared import unavailable_message
 
-_ALIGNMENT_OK = '{"answers_question": true, "problems": []}'
+_ALIGNMENT_OK = '{"answers_question": true, "grounded_in_source": true, "problems": [], "unsupported_claims": []}'
 
 _UNCERTAIN_LINE = "The file declines to illuminate that topic."
 
@@ -60,7 +63,7 @@ def test_general_knowledge_answer_coerced_to_uncertain_reply(
         question="what is a grindstone",
     )
     assert answer == _UNCERTAIN_LINE
-    assert client.complete.call_count == 3
+    assert client.complete.call_count >= 3
 
 
 def test_short_content_single_llm_call(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -93,9 +96,11 @@ def test_long_content_map_reduce(monkeypatch: pytest.MonkeyPatch) -> None:
         system = messages[0]["content"]
         if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
             return _ALIGNMENT_OK
-        if system == DRIVE_ASK_REDUCE_PROMPT:
+        if system == DRIVE_ASK_CHUNK_PROMPT:
+            return "- extracted fact"
+        if system in (DRIVE_ASK_REDUCE_PROMPT, DRIVE_ASK_NARROW_PROMPT, DRIVE_ASK_PROMPT):
             return "Merged final answer"
-        return "- extracted fact"
+        return "Merged final answer"
 
     client.complete.side_effect = complete_side_effect
     monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
@@ -183,9 +188,11 @@ def test_unavailable_message_raises_on_reduce(monkeypatch: pytest.MonkeyPatch) -
         system = messages[0]["content"]
         if system == DRIVE_ASK_ANSWER_ALIGNMENT_PROMPT:
             return _ALIGNMENT_OK
+        if system == DRIVE_ASK_UNCERTAIN_PROMPT:
+            return _UNCERTAIN_LINE
         if system == DRIVE_ASK_REDUCE_PROMPT:
             return unavailable_message()
-        return "- a fact"
+        return "- a fact mentioning segment three details"
 
     client.complete.side_effect = complete_side_effect
     monkeypatch.setattr("app.assistant.flows.drive_ask.get_llm_client", lambda: client)
@@ -196,5 +203,5 @@ def test_unavailable_message_raises_on_reduce(monkeypatch: pytest.MonkeyPatch) -
             name="Doc",
             content=content,
             truncated=False,
-            question="Q?",
+            question="Explain segment three.",
         )
